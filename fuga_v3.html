@@ -1,0 +1,2488 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>FUGA</title>
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=Syne+Mono&family=Barlow+Condensed:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+:root{
+  --bg:#050508;--s1:#0a0a12;--s2:#111120;--s3:#18182e;
+  --red:#ff1833;--red2:rgba(255,24,51,.14);
+  --grn:#00f07a;--grn2:rgba(0,240,122,.12);
+  --blu:#00aaff;--blu2:rgba(0,170,255,.12);
+  --ylw:#ffe600;--ylw2:rgba(255,230,0,.11);
+  --pur:#b06fff;--pur2:rgba(176,111,255,.12);
+  --org:#ff7000;
+  --border:rgba(255,255,255,.07);--border2:rgba(255,255,255,.03);
+  --txt:#e8e8f8;--muted:#4a4a6a;--muted2:#22223a;
+  --disp:'Syne',sans-serif;--mono:'Syne Mono',monospace;--cond:'Barlow Condensed',sans-serif;
+  --r:4px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:var(--mono)}
+
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;transition:opacity .4s,transform .4s}
+.screen.out{opacity:0;pointer-events:none;transform:translateY(8px)}
+
+/* GRAIN */
+body::before{content:'';position:fixed;inset:0;z-index:9998;pointer-events:none;opacity:.04;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:150px}
+body::after{content:'';position:fixed;inset:0;z-index:9997;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.025) 3px,rgba(0,0,0,.025) 4px)}
+
+/* ══════════════ LORE ══════════════ */
+#lore{background:var(--bg);align-items:center;justify-content:flex-end;overflow:hidden}
+
+.lore-bg{position:absolute;inset:0;
+  background:radial-gradient(ellipse 70% 60% at 50% 55%,rgba(255,24,51,.08),transparent);
+  animation:lbg 5s ease-in-out infinite}
+@keyframes lbg{0%,100%{opacity:.5}50%{opacity:1}}
+
+.lore-grid{position:absolute;inset:0;
+  background-image:linear-gradient(var(--border2) 1px,transparent 1px),
+    linear-gradient(90deg,var(--border2) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:radial-gradient(ellipse 100% 100% at 50% 50%,black 20%,transparent 75%)}
+
+/* Lore pages */
+.lore-pages{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;height:100%}
+
+.lore-page{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;padding:48px 32px;text-align:center;
+  opacity:0;transition:opacity .6s,transform .6s;transform:translateY(20px);pointer-events:none;
+}
+.lore-page.active{opacity:1;transform:translateY(0);pointer-events:auto}
+
+.lp-num{font-family:var(--mono);font-size:10px;letter-spacing:5px;color:var(--muted);margin-bottom:32px}
+.lp-text{font-family:var(--cond);font-size:clamp(20px,5vw,26px);font-weight:300;line-height:1.85;color:var(--muted);max-width:360px}
+.lp-text em{color:var(--txt);font-style:normal;font-weight:700}
+.lp-text strong{color:var(--red);font-weight:700}
+.lp-tap{font-family:var(--mono);font-size:10px;letter-spacing:3px;color:var(--muted2);margin-top:40px;animation:tapPulse 2s ease-in-out infinite}
+@keyframes tapPulse{0%,100%{opacity:.4}50%{opacity:.9}}
+
+/* Final lore page — logo */
+.lore-logo-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.lore-logo{font-family:var(--disp);font-size:clamp(80px,22vw,130px);font-weight:800;letter-spacing:12px;line-height:1;color:var(--txt)}
+.lore-logo span{color:var(--red)}
+.lore-sub{font-family:var(--cond);font-size:14px;letter-spacing:5px;color:var(--muted);font-weight:300}
+.lore-city-tag{font-family:var(--mono);font-size:10px;letter-spacing:3px;color:var(--red);margin-top:8px}
+.btn-enter{
+  margin-top:32px;padding:18px 52px;background:var(--red);border:none;color:#fff;
+  font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:5px;
+  border-radius:var(--r);cursor:pointer;
+  box-shadow:0 0 50px rgba(255,24,51,.3),0 0 100px rgba(255,24,51,.1);
+  transition:transform .15s;
+}
+.btn-enter:active{transform:scale(.97)}
+
+/* progress dots */
+.lore-dots{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:10}
+.ldot{width:6px;height:6px;border-radius:50%;background:var(--muted2);transition:all .3s}
+.ldot.on{background:var(--red);width:18px;border-radius:3px}
+
+/* ══════════════ LOBBY ══════════════ */
+#lobby{background:var(--bg);overflow-y:auto;overflow-x:hidden}
+#lobby::-webkit-scrollbar{width:2px}
+#lobby::-webkit-scrollbar-thumb{background:var(--muted2)}
+
+.topbar{
+  position:sticky;top:0;z-index:50;
+  padding:14px 18px;display:flex;align-items:center;gap:12px;
+  background:rgba(5,5,8,.96);backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.tb-back{width:32px;height:32px;border:1px solid var(--border);border-radius:var(--r);background:transparent;color:var(--muted);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}
+.tb-back:active{background:var(--s2)}
+.tb-logo{font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:4px}
+.tb-logo span{color:var(--red)}
+.tb-step{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--muted)}
+
+.lbody{padding:18px;max-width:480px;margin:0 auto}
+
+.tabs{display:flex;border:1px solid var(--border);border-radius:var(--r);overflow:hidden;margin-bottom:22px}
+.tab{flex:1;padding:13px;text-align:center;font-family:var(--cond);font-size:13px;font-weight:700;letter-spacing:2px;cursor:pointer;color:var(--muted);background:transparent;border:none;transition:all .2s}
+.tab.on{background:var(--red);color:#fff}
+
+.sl{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--red);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sl::before{content:'';width:12px;height:1px;background:var(--red);flex-shrink:0}
+
+.inp{width:100%;background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;font-family:var(--cond);font-size:18px;font-weight:600;color:var(--txt);outline:none;margin-bottom:14px;transition:border-color .2s}
+.inp:focus{border-color:var(--blu)}
+.inp-code{font-family:var(--mono);font-size:28px;letter-spacing:8px;text-align:center;text-transform:uppercase}
+
+.code-box{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:24px;text-align:center;margin-bottom:18px;position:relative;overflow:hidden}
+.code-box::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--red),transparent)}
+.cb-lbl{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);margin-bottom:10px}
+.cb-val{font-family:var(--disp);font-size:52px;font-weight:800;letter-spacing:10px;color:var(--red);line-height:1}
+.cb-hint{font-family:var(--cond);font-size:13px;color:var(--muted);margin-top:8px}
+
+.role-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.role-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:16px;cursor:pointer;transition:all .2s;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;position:relative;overflow:hidden}
+.role-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:transparent;transition:background .2s}
+.role-card.on::before{background:var(--ac)}
+.role-card.on{background:var(--s2);border-color:var(--ac)}
+.rc-icon{font-size:28px;text-align:center}
+.rc-name{font-family:var(--disp);font-size:21px;font-weight:800;letter-spacing:2px;margin-bottom:3px}
+.rc-desc{font-family:var(--cond);font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:3px}
+.rc-win{font-family:var(--mono);font-size:10px;letter-spacing:1px}
+.rc-passive{font-family:var(--cond);font-size:12px;color:var(--muted);margin-top:4px;padding-top:4px;border-top:1px solid var(--border)}
+
+.power-grid{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.power-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:12px}
+.power-card.on{background:var(--s2);border-color:var(--ylw)}
+.power-card.maxed{opacity:.3;pointer-events:none}
+.pc-icon{font-size:22px;width:30px;text-align:center;flex-shrink:0}
+.pc-body{flex:1}
+.pc-name{font-family:var(--cond);font-size:14px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
+.pc-desc{font-family:var(--cond);font-size:12px;color:var(--muted);line-height:1.4}
+.pc-cd{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:3px}
+.pc-chk{width:20px;height:20px;border-radius:50%;border:1px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;transition:all .2s}
+.power-card.on .pc-chk{background:var(--ylw);border-color:var(--ylw);color:#000}
+
+.mode-list{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.mode-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mode-card.on{border-color:var(--ylw);background:var(--ylw2)}
+.mc-name{font-family:var(--cond);font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:2px}
+.mc-desc{font-family:var(--cond);font-size:12px;color:var(--muted)}
+.mc-detail{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:4px}
+.mc-badge{font-family:var(--mono);font-size:9px;padding:3px 8px;border-radius:2px;border:1px solid var(--border);color:var(--muted);white-space:nowrap;letter-spacing:1px}
+
+.player-list{display:flex;flex-direction:column;gap:5px;margin-bottom:16px}
+.player-row{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px;display:flex;align-items:center;gap:10px}
+.pr-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pr-name{font-family:var(--cond);font-size:15px;font-weight:700;flex:1}
+.pr-you{color:var(--blu);font-size:9px;margin-left:4px}
+.pr-role{font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted)}
+
+.warn{background:var(--red2);border:1px solid rgba(255,24,51,.25);border-radius:var(--r);padding:13px 15px;margin-bottom:14px}
+.warn p{font-family:var(--cond);font-size:13px;line-height:1.6;color:var(--muted)}
+.warn strong{color:var(--red)}
+
+.info-box{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px;margin-bottom:14px}
+.ib-title{font-family:var(--mono);font-size:9px;letter-spacing:3px;color:var(--muted);margin-bottom:8px}
+.ib-row{display:flex;align-items:flex-start;gap:10px;padding:5px 0;border-bottom:1px solid var(--border)}
+.ib-row:last-child{border:none}
+.ib-icon{font-size:16px;flex-shrink:0;margin-top:1px}
+.ib-text{font-family:var(--cond);font-size:13px;color:var(--muted);line-height:1.5}
+.ib-text strong{color:var(--txt)}
+
+.btn-main{width:100%;padding:17px;background:var(--red);border:none;color:#fff;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:3px;border-radius:var(--r);cursor:pointer;box-shadow:0 0 30px rgba(255,24,51,.18);transition:transform .15s;margin-top:8px}
+.btn-main:active{transform:scale(.98)}
+.btn-main:disabled{opacity:.3;cursor:not-allowed;box-shadow:none}
+.btn-sub{width:100%;padding:13px;background:transparent;border:1px solid var(--border);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:var(--r);cursor:pointer;margin-top:8px;transition:all .2s}
+.btn-sub:active{background:var(--s2)}
+.mb14{margin-bottom:14px}.mb20{margin-bottom:20px}.mb32{margin-bottom:32px}
+
+/* ══════════════ COUNTDOWN ══════════════ */
+#countdown{background:var(--bg);justify-content:center;align-items:center;text-align:center;padding:32px;gap:0}
+.cd-episode{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);margin-bottom:8px}
+.cd-role{font-family:var(--mono);font-size:11px;letter-spacing:4px;margin-bottom:20px}
+.cd-num{font-family:var(--disp);font-size:clamp(120px,36vw,200px);font-weight:800;color:var(--red);line-height:1;animation:cdp 1s ease-in-out infinite}
+@keyframes cdp{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.91)}}
+.cd-msg{font-family:var(--cond);font-size:20px;letter-spacing:2px;color:var(--muted);margin-top:16px;min-height:28px}
+.cd-powers{display:flex;gap:8px;justify-content:center;margin-top:24px;flex-wrap:wrap}
+.cd-pill{padding:6px 14px;background:var(--s2);border:1px solid var(--border);border-radius:20px;font-family:var(--cond);font-size:12px;color:var(--muted)}
+.cd-tip{font-family:var(--cond);font-size:13px;color:var(--muted);margin-top:20px;line-height:1.6;max-width:320px;border-top:1px solid var(--border);padding-top:20px}
+.cd-tip strong{color:var(--txt)}
+
+/* ══════════════ WAITING (Libres countdown) ══════════════ */
+#waiting{background:var(--bg);justify-content:center;align-items:center;text-align:center;padding:32px}
+.wait-label{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--red);margin-bottom:8px}
+.wait-title{font-family:var(--disp);font-size:clamp(36px,10vw,64px);font-weight:800;letter-spacing:2px;margin-bottom:16px}
+.wait-num{font-family:var(--disp);font-size:clamp(80px,24vw,140px);font-weight:800;color:var(--red);line-height:1;animation:cdp 1s ease-in-out infinite}
+.wait-sub{font-family:var(--cond);font-size:16px;color:var(--muted);margin-top:16px;line-height:1.6;max-width:280px}
+
+/* ══════════════ GAME ══════════════ */
+#game{background:var(--bg)}
+#map{flex:1;z-index:1;position:relative}
+
+.leaflet-tile{filter:brightness(.3) saturate(.18) hue-rotate(190deg) contrast(1.1)}
+.leaflet-container{background:#050508!important}
+.leaflet-control-attribution,.leaflet-control-zoom{display:none!important}
+
+/* top HUD */
+.g-top{position:absolute;top:0;left:0;right:0;z-index:400;padding:12px 14px;display:flex;align-items:center;gap:8px;background:linear-gradient(rgba(5,5,8,.92) 60%,transparent);pointer-events:none}
+.role-pill{display:flex;align-items:center;gap:7px;background:rgba(5,5,8,.9);border:1px solid var(--border);border-radius:20px;padding:7px 13px 7px 9px;pointer-events:auto;backdrop-filter:blur(16px)}
+.rp-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.rp-name{font-family:var(--disp);font-size:16px;font-weight:800;letter-spacing:2px}
+.g-sp{flex:1}
+.hud-right{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.pts-pill{background:rgba(5,5,8,.9);border:1px solid var(--border);border-radius:20px;padding:5px 12px;pointer-events:auto;backdrop-filter:blur(16px);display:flex;align-items:center;gap:8px}
+.pp-pts{font-family:var(--disp);font-size:15px;font-weight:800;color:var(--ylw)}
+.pp-sep{width:1px;height:10px;background:var(--border)}
+.pp-time{font-family:var(--mono);font-size:13px;color:var(--red)}
+.signal-pill{background:rgba(5,5,8,.9);border:1px solid var(--border);border-radius:20px;padding:5px 10px;display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;color:var(--grn);letter-spacing:1px;pointer-events:auto}
+.signal-dot{width:5px;height:5px;border-radius:50%;background:var(--grn);animation:sigBlink .8s infinite}
+@keyframes sigBlink{0%,100%{opacity:1}50%{opacity:.3}}
+.signal-pill.weak{color:var(--ylw)}.signal-pill.weak .signal-dot{background:var(--ylw)}
+.signal-pill.lost{color:var(--red)}.signal-pill.lost .signal-dot{background:var(--red);animation:none;opacity:1}
+
+/* notifs */
+.notif-area{position:absolute;top:170px;left:14px;right:14px;z-index:500;display:flex;flex-direction:column;gap:6px}
+.notif{background:rgba(5,5,8,.95);border:1px solid var(--border);border-radius:var(--r);padding:10px 14px;display:flex;align-items:center;gap:10px;animation:nIn .3s ease both;backdrop-filter:blur(16px)}
+@keyframes nIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.notif.red{border-left:2px solid var(--red)}.notif.grn{border-left:2px solid var(--grn)}
+.notif.ylw{border-left:2px solid var(--ylw)}.notif.pur{border-left:2px solid var(--pur)}
+.notif.blu{border-left:2px solid var(--blu)}.notif.org{border-left:2px solid var(--org)}
+.n-i{font-size:17px;flex-shrink:0}.n-t{font-family:var(--cond);font-size:13px;line-height:1.4;flex:1}
+
+/* zone closed strip */
+.zone-strip{position:absolute;left:14px;right:14px;z-index:490;background:rgba(5,5,8,.92);border:1px solid var(--border);border-radius:var(--r);padding:8px 13px;display:flex;align-items:center;gap:10px;backdrop-filter:blur(16px)}
+.zs-icon{font-size:16px;flex-shrink:0}.zs-text{font-family:var(--cond);font-size:13px;color:var(--muted)}
+.zs-text strong{color:var(--txt)}
+.zone-strip.locked{border-color:rgba(255,230,0,.3)}
+
+/* objective */
+.obj-strip{position:absolute;left:14px;right:14px;z-index:489;background:rgba(5,5,8,.88);border:1px solid var(--border);border-radius:var(--r);padding:8px 13px;display:flex;align-items:center;gap:10px;backdrop-filter:blur(16px)}
+.os-i{font-size:15px;flex-shrink:0}.os-t{font-family:var(--cond);font-size:13px;color:var(--muted)}
+.os-t strong{color:var(--txt)}
+
+/* capture overlay */
+.cap-overlay{position:absolute;inset:0;z-index:450;display:flex;flex-direction:column;justify-content:center;align-items:center;pointer-events:none;background:rgba(5,5,8,.3);backdrop-filter:blur(2px)}
+.cap-overlay.hidden{display:none}
+.cap-ring{width:160px;height:160px;border-radius:50%;border:3px solid var(--red);display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(5,5,8,.9);backdrop-filter:blur(8px);box-shadow:0 0 60px rgba(255,24,51,.4),inset 0 0 40px rgba(255,24,51,.06);animation:crPulse .6s ease-in-out infinite alternate}
+@keyframes crPulse{0%{box-shadow:0 0 40px rgba(255,24,51,.3)}100%{box-shadow:0 0 80px rgba(255,24,51,.6)}}
+.cap-num{font-family:var(--disp);font-size:68px;font-weight:800;color:var(--red);line-height:1}
+.cap-lbl{font-family:var(--mono);font-size:9px;letter-spacing:3px;color:rgba(255,24,51,.7);margin-top:2px}
+.cap-name{font-family:var(--cond);font-size:14px;color:var(--muted);margin-top:8px}
+
+/* libre danger overlay */
+.danger-overlay{position:absolute;inset:0;z-index:440;pointer-events:none;border:3px solid var(--red);opacity:0;transition:opacity .3s;animation:dangerPulse 0.5s ease-in-out infinite alternate}
+@keyframes dangerPulse{0%{opacity:0}100%{opacity:.7}}
+.danger-overlay.hidden{display:none;animation:none}
+
+/* event banner */
+.ev-banner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:460;text-align:center;pointer-events:none;animation:evIn .4s ease both}
+.ev-banner.hidden{display:none}
+@keyframes evIn{from{opacity:0;transform:translate(-50%,-50%) scale(.88)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.ev-bg{background:rgba(5,5,8,.94);border:1px solid var(--border);border-radius:var(--r);padding:24px 32px;backdrop-filter:blur(16px)}
+.ev-label{font-family:var(--mono);font-size:9px;letter-spacing:5px;color:var(--ylw);margin-bottom:10px}
+.ev-title{font-family:var(--disp);font-size:clamp(28px,8vw,48px);font-weight:800;letter-spacing:3px;line-height:1;margin-bottom:8px}
+.ev-sub{font-family:var(--cond);font-size:14px;color:var(--muted);max-width:260px}
+
+/* bottom HUD */
+.g-bottom{position:absolute;bottom:0;left:0;right:0;z-index:400;padding:10px 14px 28px;background:linear-gradient(transparent,rgba(5,5,8,.97))}
+
+.radar-panel{background:rgba(5,5,8,.92);border:1px solid var(--border);border-radius:var(--r);padding:11px 13px;margin-bottom:8px;backdrop-filter:blur(16px)}
+.rp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.rp-lbl{font-family:var(--mono);font-size:9px;letter-spacing:3px;color:var(--muted)}
+.rp-blink{width:6px;height:6px;border-radius:50%;background:var(--grn);animation:sb .9s infinite}
+@keyframes sb{0%,100%{opacity:1}50%{opacity:.15}}
+.rp-track{background:var(--s2);border-radius:1px;height:3px;margin-bottom:6px;overflow:hidden}
+.rp-fill{height:100%;background:linear-gradient(90deg,var(--grn),var(--blu));border-radius:1px;transition:width .7s linear}
+.rp-next{font-family:var(--cond);font-size:12px;color:var(--muted)}
+.rp-next b{color:var(--txt)}
+
+/* street advantage bar */
+.street-bar{background:rgba(5,5,8,.88);border:1px solid var(--border);border-radius:var(--r);padding:9px 13px;margin-bottom:8px;display:flex;align-items:center;gap:10px;backdrop-filter:blur(16px)}
+.sb-icon{font-size:14px;flex-shrink:0}
+.sb-text{font-family:var(--cond);font-size:12px;color:var(--muted);flex:1}
+.sb-text strong{color:var(--grn)}
+
+.power-bar{display:flex;gap:6px;margin-bottom:8px}
+.pb-slot{flex:1;background:rgba(5,5,8,.9);border:1px solid var(--border);border-radius:var(--r);padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;transition:all .2s;position:relative;overflow:hidden;backdrop-filter:blur(16px)}
+.pb-slot:active{transform:scale(.95)}
+.pb-slot.cd{opacity:.45;cursor:not-allowed}
+.pb-slot.ready{border-color:var(--ylw);box-shadow:0 0 10px rgba(255,230,0,.15)}
+.pb-icon{font-size:20px}
+.pb-name{font-family:var(--cond);font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;text-align:center;line-height:1.2}
+.pb-cd-txt{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.pb-cd-bar{position:absolute;bottom:0;left:0;height:2px;background:var(--ylw);transition:width .6s linear}
+
+.act-row{display:flex;gap:6px}
+.act-btn{flex:1;padding:13px 6px;border:none;border-radius:var(--r);cursor:pointer;font-family:var(--disp);font-size:16px;font-weight:800;letter-spacing:1px;display:flex;flex-direction:column;align-items:center;gap:3px;transition:transform .15s}
+.act-btn:active{transform:scale(.94)}
+.ab-i{font-size:20px}.ab-l{font-family:var(--mono);font-size:9px;letter-spacing:1px}
+.ab-cap{background:var(--red);color:#fff;box-shadow:0 0 20px rgba(255,24,51,.3)}
+.ab-safe{background:rgba(0,240,122,.13);color:var(--grn);border:1px solid rgba(0,240,122,.3)}
+.ab-sur{background:var(--s2);color:var(--muted);border:1px solid var(--border)}
+.ab-sos{background:var(--s2);color:var(--muted);border:1px solid var(--border)}
+.act-btn:disabled{opacity:.3;cursor:not-allowed;box-shadow:none}
+
+/* confirm */
+.confirm-ov{position:fixed;inset:0;z-index:600;background:rgba(5,5,8,.94);backdrop-filter:blur(12px);display:flex;flex-direction:column;justify-content:flex-end;padding:24px;gap:10px}
+.confirm-ov.hidden{display:none}
+.co-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:24px;margin-bottom:8px}
+.co-title{font-family:var(--disp);font-size:26px;font-weight:800;letter-spacing:2px;margin-bottom:8px}
+.co-body{font-family:var(--cond);font-size:15px;color:var(--muted);line-height:1.7}
+.co-ok{width:100%;padding:16px;background:var(--red);border:none;color:#fff;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:2px;border-radius:var(--r);cursor:pointer}
+.co-no{width:100%;padding:13px;background:transparent;border:1px solid var(--border);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:var(--r);cursor:pointer}
+
+/* ══════════════ CAPTURE MOMENT ══════════════ */
+#capMoment{background:var(--red);justify-content:center;align-items:center;text-align:center;padding:32px}
+.cm-label{font-family:var(--mono);font-size:9px;letter-spacing:5px;color:rgba(255,255,255,.5);margin-bottom:16px}
+.cm-emoji{font-size:72px;margin-bottom:16px;animation:fadeUp .4s both}
+.cm-title{font-family:var(--disp);font-size:clamp(52px,16vw,90px);font-weight:800;letter-spacing:4px;color:#fff;line-height:1;animation:fadeUp .4s .1s both}
+.cm-name{font-family:var(--cond);font-size:20px;color:rgba(255,255,255,.6);margin-top:10px;animation:fadeUp .4s .2s both}
+.cm-pts{font-family:var(--disp);font-size:52px;font-weight:800;color:rgba(255,255,255,.9);margin-top:8px;animation:fadeUp .4s .3s both}
+
+/* ══════════════ END ══════════════ */
+#end{background:var(--bg);overflow-y:auto}
+#end::-webkit-scrollbar{width:2px}
+#end::-webkit-scrollbar-thumb{background:var(--muted2)}
+
+.end-hero{min-height:60vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:48px 24px 32px;position:relative;overflow:hidden;flex-shrink:0}
+.end-glow{position:absolute;inset:0;background:radial-gradient(ellipse 70% 60% at 50% 50%,rgba(255,24,51,.06),transparent)}
+.end-emoji{font-size:72px;margin-bottom:16px;animation:fadeUp .5s both}
+.end-result{font-family:var(--disp);font-size:clamp(52px,14vw,96px);font-weight:800;letter-spacing:4px;line-height:1;animation:fadeUp .5s .1s both}
+.end-sub{font-family:var(--cond);font-size:18px;color:var(--muted);margin-top:10px;line-height:1.5;animation:fadeUp .5s .15s both;max-width:320px}
+.end-score{font-family:var(--disp);font-size:72px;font-weight:800;color:var(--ylw);line-height:1;margin-top:20px;animation:fadeUp .5s .2s both}
+.end-score-lbl{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);animation:fadeUp .5s .25s both}
+
+.end-body{padding:20px;max-width:480px;margin:0 auto}
+
+/* viral card */
+.viral-card{background:linear-gradient(135deg,var(--s1),var(--s2));border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:20px;position:relative;overflow:hidden}
+.viral-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--red),var(--pur),var(--blu))}
+.vc-label{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);margin-bottom:12px}
+.vc-city{font-family:var(--disp);font-size:28px;font-weight:800;letter-spacing:3px;margin-bottom:4px}
+.vc-episode{font-family:var(--cond);font-size:13px;color:var(--muted);margin-bottom:16px}
+.vc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.vc-stat{text-align:center}
+.vcs-val{font-family:var(--disp);font-size:28px;font-weight:800}
+.vcs-lbl{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--muted)}
+.vc-bottom{display:flex;align-items:center;justify-content:space-between}
+.vc-fuga{font-family:var(--disp);font-size:18px;font-weight:800;letter-spacing:4px;color:var(--muted)}
+.vc-fuga span{color:var(--red)}
+.vc-share{padding:8px 18px;background:var(--red);border:none;color:#fff;font-family:var(--mono);font-size:10px;letter-spacing:2px;border-radius:2px;cursor:pointer}
+
+/* oracle reveal */
+.oracle-reveal{background:var(--pur2);border:1px solid rgba(176,111,255,.3);border-radius:var(--r);padding:22px;margin-bottom:18px;text-align:center}
+.or-lbl{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--pur);margin-bottom:10px}
+.or-icon{font-size:44px;margin-bottom:8px}
+.or-name{font-family:var(--disp);font-size:28px;font-weight:800;letter-spacing:2px;margin-bottom:6px}
+.or-text{font-family:var(--cond);font-size:14px;color:var(--muted);line-height:1.6}
+
+/* mvp */
+.mvp-card{background:var(--ylw2);border:1px solid rgba(255,230,0,.22);border-radius:var(--r);padding:18px;margin-bottom:16px;display:flex;align-items:center;gap:14px}
+.mvp-trophy{font-size:38px;flex-shrink:0}
+.mvp-lbl{font-family:var(--mono);font-size:9px;letter-spacing:3px;color:var(--ylw);margin-bottom:4px}
+.mvp-name{font-family:var(--disp);font-size:26px;font-weight:800;letter-spacing:2px}
+.mvp-why{font-family:var(--cond);font-size:13px;color:var(--muted);margin-top:3px;line-height:1.4}
+
+/* apodo */
+.apodo-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:16px;text-align:center}
+.ap-lbl{font-family:var(--mono);font-size:9px;letter-spacing:3px;color:var(--muted);margin-bottom:6px}
+.ap-name{font-family:var(--disp);font-size:32px;font-weight:800;letter-spacing:3px;color:var(--txt);margin-bottom:4px}
+.ap-reason{font-family:var(--cond);font-size:13px;color:var(--muted)}
+
+.stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.sc{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:14px;text-align:center}
+.sc-val{font-family:var(--disp);font-size:28px;font-weight:800;line-height:1;margin-bottom:3px}
+.sc-lbl{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--muted)}
+
+.moments{margin-bottom:16px}
+.mom-row{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:11px 13px;margin-bottom:5px;display:flex;align-items:flex-start;gap:10px}
+.mr-t{font-family:var(--mono);font-size:10px;color:var(--muted);flex-shrink:0;width:38px;margin-top:2px}
+.mr-i{font-size:15px;flex-shrink:0}.mr-txt{font-family:var(--cond);font-size:13px;color:var(--muted);line-height:1.4}
+.mr-txt strong{color:var(--txt)}
+
+.btn-replay{width:100%;padding:15px;background:var(--s1);border:1px solid var(--border);color:var(--txt);font-family:var(--disp);font-size:18px;font-weight:800;letter-spacing:3px;border-radius:var(--r);cursor:pointer;margin-bottom:8px;transition:all .2s}
+.btn-replay:active{background:var(--s2)}
+.btn-again{width:100%;padding:17px;background:var(--red);border:none;color:#fff;font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:3px;border-radius:var(--r);cursor:pointer;box-shadow:0 0 30px rgba(255,24,51,.18);margin-bottom:40px}
+.btn-again:active{transform:scale(.98)}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+/* ══════ MAP APPROVAL ══════ */
+#mapApproval{background:var(--bg)}
+.ma-top{padding:16px 18px;border-bottom:1px solid var(--border);flex-shrink:0}
+.ma-title{font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:3px;margin-bottom:4px}
+.ma-sub{font-family:var(--cond);font-size:13px;color:var(--muted);line-height:1.5}
+#mapApprovalMap{flex:1;z-index:1}
+.ma-bottom{padding:12px 16px 28px;background:linear-gradient(transparent,rgba(5,5,8,.97));position:absolute;bottom:0;left:0;right:0;z-index:400}
+.ma-info{background:rgba(5,5,8,.92);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;margin-bottom:10px;backdrop-filter:blur(16px)}
+.ma-info-row{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid var(--border)}
+.ma-info-row:last-child{border:none}
+.ma-info-icon{font-size:16px;flex-shrink:0}
+.ma-info-text{font-family:var(--cond);font-size:13px;color:var(--muted)}
+.ma-info-text strong{color:var(--txt)}
+.ma-btns{display:flex;gap:8px}
+.ma-approve{flex:2;padding:15px;background:var(--grn);border:none;color:#000;font-family:var(--disp);font-size:20px;font-weight:800;letter-spacing:2px;border-radius:var(--r);cursor:pointer}
+.ma-reject{flex:1;padding:15px;background:transparent;border:1px solid var(--border);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;letter-spacing:1px;border-radius:var(--r);cursor:pointer}
+
+/* ══════ WEATHER BANNER ══════ */
+.weather-banner{position:absolute;top:0;left:0;right:0;z-index:410;padding:8px 14px;display:flex;align-items:center;gap:10px;font-family:var(--cond);font-size:13px}
+.weather-banner.rain{background:rgba(0,170,255,.15);border-bottom:1px solid rgba(0,170,255,.3);color:var(--blu)}
+.weather-banner.clear{background:rgba(255,230,0,.1);border-bottom:1px solid rgba(255,230,0,.2);color:var(--ylw)}
+.weather-banner.wind{background:rgba(176,111,255,.12);border-bottom:1px solid rgba(176,111,255,.25);color:var(--pur)}
+
+/* ══════ BORDER WARNING ══════ */
+.border-warning{position:absolute;bottom:200px;left:14px;right:14px;z-index:410;
+  background:rgba(255,230,0,.15);border:1px solid rgba(255,230,0,.5);border-radius:var(--r);
+  padding:10px 14px;font-family:var(--cond);font-size:14px;color:var(--ylw);
+  display:flex;align-items:center;gap:10px;backdrop-filter:blur(10px);
+  animation:borderPulse .8s ease-in-out infinite}
+@keyframes borderPulse{0%,100%{opacity:.8}50%{opacity:1}}
+.border-warning.danger{background:rgba(255,24,51,.18);border-color:rgba(255,24,51,.6);color:var(--red)}
+
+/* ══════ NARRATIVE CLOSE ══════ */
+.narrative-close{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:20px;margin-bottom:16px;position:relative;overflow:hidden}
+.nc-line{position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent)}
+.nc-label{font-family:var(--mono);font-size:9px;letter-spacing:4px;color:var(--muted);margin-bottom:10px}
+.nc-text{font-family:var(--cond);font-size:18px;font-weight:300;line-height:1.8;color:var(--txt)}
+.nc-text em{color:var(--red);font-style:normal;font-weight:600}
+.nc-op{font-family:var(--mono);font-size:10px;letter-spacing:3px;color:var(--muted);margin-top:10px}
+
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.divider{border:none;border-top:1px solid var(--border);margin:14px 0}
+</style>
+</head>
+<body>
+
+<!-- ══════ LORE ══════ -->
+<div id="lore" class="screen">
+  <div class="lore-bg"></div>
+  <div class="lore-grid"></div>
+  <div class="lore-pages" id="lorePages">
+    <!-- generated by JS -->
+  </div>
+  <div class="lore-dots" id="loreDots"></div>
+</div>
+
+<!-- ══════ LOBBY ══════ -->
+<div id="lobby" class="screen out">
+  <div class="topbar">
+    <button class="tb-back" onclick="go('lore')">←</button>
+    <div class="tb-logo">FU<span>G</span>A</div>
+    <div class="tb-step" id="tbStep">LOBBY</div>
+    <div id="fbConnBadge" style="font-family:var(--mono);font-size:9px;letter-spacing:1px;color:var(--muted)">⏳ conectando</div>
+  </div>
+  <div class="lbody" id="lbody"></div>
+</div>
+
+<!-- ══════ COUNTDOWN ══════ -->
+<div id="countdown" class="screen out">
+  <div class="cd-episode" id="cdEpisode"></div>
+  <div class="cd-role" id="cdRole"></div>
+  <div class="cd-num" id="cdNum">5</div>
+  <div class="cd-msg" id="cdMsg"></div>
+  <div class="cd-powers" id="cdPowers"></div>
+  <div class="cd-tip" id="cdTip"></div>
+</div>
+
+<!-- ══════ WAITING (Vigilantes bloqueados) ══════ -->
+<div id="waiting" class="screen out">
+  <div class="wait-label">VIGILANTES — BLOQUEADOS</div>
+  <div class="wait-title">LOS LIBRES<br>HUYEN</div>
+  <div class="wait-num" id="waitNum">120</div>
+  <div class="wait-sub">Los Libres tienen ventaja inicial. <strong>No te muevas.</strong> El radar se activa cuando el contador llegue a cero.</div>
+</div>
+
+<!-- ══════ MAP APPROVAL ══════ -->
+<div id="mapApproval" class="screen out">
+  <div class="ma-top">
+    <div class="ma-title">APROBAR MAPA</div>
+    <div class="ma-sub">Revisa las zonas antes de arrancar. Toca una 🏁 para moverla si quedó en un lugar raro.</div>
+  </div>
+  <div id="mapApprovalMap"></div>
+  <div class="ma-bottom">
+    <div class="ma-info">
+      <div class="ma-info-row"><div class="ma-info-icon">📍</div><div class="ma-info-text"><strong>Punto Cero:</strong> <span id="maZero">Calculando...</span></div></div>
+      <div class="ma-info-row"><div class="ma-info-icon">🏁</div><div class="ma-info-text"><strong>Zonas Seguras:</strong> <span id="maZones">—</span></div></div>
+      <div class="ma-info-row"><div class="ma-info-icon">📏</div><div class="ma-info-text"><strong>Radio del mapa:</strong> <span id="maRadius">—</span></div></div>
+      <div class="ma-info-row"><div class="ma-info-icon">🌤️</div><div class="ma-info-text"><strong>Clima ahora:</strong> <span id="maWeather">Detectando...</span></div></div>
+    </div>
+    <div class="ma-btns">
+      <button class="ma-reject" onclick="G.step='ready';go('lobby');renderLobby()">← AJUSTAR</button>
+      <button class="ma-approve" onclick="approveMap()">✓ MAPA OK — ARRANCAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ GAME ══════ -->
+<div id="game" class="screen out">
+  <div id="map"></div>
+  <div id="mapOfflineMsg" style="display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:300;background:rgba(5,5,8,.95);border:1px solid var(--border);border-radius:4px;padding:24px;text-align:center;backdrop-filter:blur(16px);max-width:280px">
+    <div style="font-size:32px;margin-bottom:12px">🗺️</div>
+    <div style="font-family:var(--cond);font-size:16px;font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">Mapa no disponible</div>
+    <div style="font-family:var(--cond);font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:16px">Los tiles del mapa requieren conexión a internet desde un servidor.<br><strong style="color:var(--txt)">El GPS y Firebase funcionan igual.</strong></div>
+    <button onclick="document.getElementById('mapOfflineMsg').style.display='none'" style="padding:10px 20px;background:var(--red);border:none;color:#fff;font-family:var(--cond);font-size:14px;font-weight:700;letter-spacing:1px;border-radius:4px;cursor:pointer">ENTENDIDO</button>
+  </div>
+  <div id="mapBlackout" style="display:none;position:absolute;inset:0;z-index:350;background:rgba(5,5,8,.97);flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:32px">
+    <div style="font-size:48px;margin-bottom:16px">🌑</div>
+    <div style="font-family:var(--disp);font-size:36px;font-weight:800;letter-spacing:3px;margin-bottom:12px">MAPA BLOQUEADO</div>
+    <div style="font-family:var(--cond);font-size:16px;color:var(--muted);line-height:1.7;max-width:280px">Los Libres tienen ventaja inicial.<br>El mapa se activará cuando termine la cuenta.</div>
+    <div style="font-family:var(--mono);font-size:11px;color:var(--red);margin-top:24px;letter-spacing:3px;animation:cdp 1s ease-in-out infinite">RADAR INACTIVO</div>
+  </div>
+
+  <div class="g-top">
+    <div class="role-pill">
+      <div class="rp-dot" id="gDot"></div>
+      <div class="rp-name" id="gName">—</div>
+    </div>
+    <div class="g-sp"></div>
+    <button onclick="document.getElementById('orgPanel').classList.toggle('hidden')" style="background:rgba(5,5,8,.88);border:1px solid var(--border);border-radius:20px;padding:6px 10px;color:var(--muted);font-size:14px;cursor:pointer;pointer-events:auto">⚙️</button>
+    <div class="hud-right">
+      <div class="pts-pill">
+        <div class="pp-pts" id="gPts">0 PTS</div>
+        <div class="pp-sep"></div>
+        <div class="pp-time" id="gTime">—:——</div>
+      </div>
+      <div class="signal-pill" id="signalPill">
+        <div class="signal-dot"></div>
+        <span id="signalTxt">GPS OK</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="weather-banner hidden" id="weatherBanner">
+    <span id="weatherIcon">🌤️</span>
+    <span id="weatherText">—</span>
+  </div>
+  <div class="notif-area" id="notifArea"></div>
+  <div class="border-warning hidden" id="borderWarning">
+    <span>⚠️</span><span id="borderMsg">Acercándote al límite del mapa</span>
+  </div>
+  <div id="orgPanel" class="hidden" style="position:absolute;inset:0;z-index:550;background:rgba(5,5,8,.96);backdrop-filter:blur(16px);display:flex;flex-direction:column;padding:24px;gap:12px;overflow-y:auto">
+    <div style="font-family:var(--mono);font-size:10px;letter-spacing:4px;color:var(--red);margin-bottom:4px">// PANEL DE CONTROL — ORGANIZADOR</div>
+    <div style="font-family:var(--disp);font-size:28px;font-weight:800;letter-spacing:2px;margin-bottom:8px">CONTROL TOTAL</div>
+    <button onclick="pauseGame()" style="padding:14px;background:var(--ylw2);border:1px solid rgba(255,230,0,.3);border-radius:var(--r);color:var(--ylw);font-family:var(--disp);font-size:20px;font-weight:800;letter-spacing:2px;cursor:pointer">⏸️ PAUSAR PARTIDA</button>
+    <button onclick="addTime(120)" style="padding:14px;background:var(--s2);border:1px solid var(--border);border-radius:var(--r);color:var(--txt);font-family:var(--cond);font-size:16px;font-weight:700;cursor:pointer">⏱️ +2 MINUTOS AL TIEMPO</button>
+    <button onclick="triggerEvent(EVENTS[Math.floor(Math.random()*EVENTS.length)])" style="padding:14px;background:var(--s2);border:1px solid var(--border);border-radius:var(--r);color:var(--pur);font-family:var(--cond);font-size:16px;font-weight:700;cursor:pointer">⚡ EVENTO MANUAL</button>
+    <button onclick="endGame()" style="padding:14px;background:var(--red2);border:1px solid rgba(255,24,51,.3);border-radius:var(--r);color:var(--red);font-family:var(--cond);font-size:16px;font-weight:700;cursor:pointer">💀 TERMINAR PARTIDA AHORA</button>
+    <div style="font-family:var(--mono);font-size:9px;letter-spacing:3px;color:var(--muted);margin-top:8px">ADVERTENCIAS DE BORDE: <span id="borderCount">0</span></div>
+    <button onclick="document.getElementById('orgPanel').classList.add('hidden')" style="padding:12px;background:transparent;border:1px solid var(--border);border-radius:var(--r);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;cursor:pointer;margin-top:auto">← CERRAR PANEL</button>
+  </div>
+
+  <div class="zone-strip hidden" id="zoneStrip" style="top:68px">
+    <div class="zs-icon">🔒</div>
+    <div class="zs-text" id="zoneText"><strong>Zonas Seguras cerradas</strong> — Activándose en <span id="zoneCd">180s</span></div>
+  </div>
+
+  <div class="obj-strip" id="objStrip" style="top:116px">
+    <div class="os-i" id="objI">🎯</div>
+    <div class="os-t" id="objT">Cargando...</div>
+  </div>
+
+  <div class="cap-overlay hidden" id="capOverlay">
+    <div class="cap-ring">
+      <div class="cap-num" id="capNum">8</div>
+      <div class="cap-lbl">CAPTURANDO</div>
+    </div>
+    <div class="cap-name" id="capName">a 40m</div>
+  </div>
+
+  <div class="danger-overlay hidden" id="dangerOverlay"></div>
+
+  <div class="ev-banner hidden" id="evBanner">
+    <div class="ev-bg">
+      <div class="ev-label">// EVENTO DINÁMICO</div>
+      <div class="ev-title" id="evTitle">—</div>
+      <div class="ev-sub" id="evSub">—</div>
+    </div>
+  </div>
+
+  <div class="g-bottom">
+    <div class="radar-panel" id="radarPanel" style="display:none">
+      <div class="rp-head">
+        <span class="rp-lbl">RADAR — CALLES REALES</span>
+        <div class="rp-blink" id="rBlink"></div>
+      </div>
+      <div class="rp-track"><div class="rp-fill" id="rFill" style="width:100%"></div></div>
+      <div class="rp-next">Pulso en <b id="rSec">30s</b></div>
+    </div>
+    <div class="street-bar" id="streetBar" style="display:none">
+      <div class="sb-icon">🗺️</div>
+      <div class="sb-text" id="streetText">—</div>
+    </div>
+    <div class="power-bar" id="powerBar"></div>
+    <div class="act-row" id="actRow"></div>
+  </div>
+
+  <div class="confirm-ov hidden" id="confirmOv">
+    <div class="co-card">
+      <div class="co-title" id="coTitle">—</div>
+      <div class="co-body" id="coBody">—</div>
+    </div>
+    <button class="co-ok" id="coOk">CONFIRMAR</button>
+    <button class="co-no" onclick="hideConfirm()">CANCELAR</button>
+  </div>
+</div>
+
+<!-- ══════ CAPTURE MOMENT ══════ -->
+<div id="capMoment" class="screen out">
+  <div class="cm-label">// CAPTURA CONFIRMADA</div>
+  <div class="cm-emoji">🎯</div>
+  <div class="cm-title">¡CAZADO!</div>
+  <div class="cm-name" id="cmName">Nombre</div>
+  <div class="cm-pts" id="cmPts">+100 PTS</div>
+</div>
+
+<!-- ══════ END ══════ -->
+<div id="end" class="screen out">
+  <div class="end-hero">
+    <div class="end-glow"></div>
+    <div class="end-emoji" id="endEmoji">—</div>
+    <div class="end-result" id="endResult">—</div>
+    <div class="end-sub" id="endSub">—</div>
+    <div class="end-score" id="endScore">0</div>
+    <div class="end-score-lbl">PUNTOS DE TEMPORADA</div>
+    <div id="narrativeEnd" style="font-family:var(--cond);font-size:16px;font-weight:300;color:var(--muted);margin-top:24px;line-height:1.8;max-width:300px;font-style:italic;animation:fadeUp .6s .4s both"></div>
+  </div>
+  <div class="end-body">
+    <div class="viral-card">
+      <div class="vc-label">PARTIDA COMPLETADA</div>
+      <div class="vc-city" id="vcCity">—</div>
+      <div class="vc-episode" id="vcEp">—</div>
+      <div class="vc-stats" id="vcStats"></div>
+      <div class="vc-bottom">
+        <div class="vc-fuga">FU<span>G</span>A</div>
+        <button class="vc-share" onclick="shareCard()">COMPARTIR →</button>
+      </div>
+    </div>
+    <div class="oracle-reveal" id="orReveal" style="display:none">
+      <div class="or-lbl">// REVELACIÓN DEL ORÁCULO</div>
+      <div class="or-icon">👁️</div>
+      <div class="or-name" id="orName">—</div>
+      <div class="or-text" id="orText">—</div>
+    </div>
+    <div class="narrative-close" id="narrativeClose">
+      <div class="nc-line"></div>
+      <div class="nc-label">// FIN DEL EPISODIO</div>
+      <div class="nc-text" id="ncText">—</div>
+      <div class="nc-op" id="ncOp">—</div>
+    </div>
+    <div class="mvp-card">
+      <div class="mvp-trophy">🏅</div>
+      <div>
+        <div class="mvp-lbl">MVP DE LA NOCHE</div>
+        <div class="mvp-name" id="mvpName">—</div>
+        <div class="mvp-why" id="mvpWhy">—</div>
+      </div>
+    </div>
+    <div class="apodo-card">
+      <div class="ap-lbl">TU APODO DE ESTA NOCHE</div>
+      <div class="ap-name" id="apName">—</div>
+      <div class="ap-reason" id="apReason">—</div>
+    </div>
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="sl mb14">Momentos clave</div>
+    <div class="moments" id="moments"></div>
+    <button class="btn-replay" onclick="showNotif('🎬','blu','Replay disponible con Firebase conectado — GPS real de cada jugador.')">🎬 VER REPLAY DE CALLES</button>
+    <button class="btn-again" onclick="go('lore');initLore()">NUEVA NOCHE →</button>
+  </div>
+</div>
+
+<script>
+/* ════════ FIREBASE ════════ */
+const firebaseConfig = {
+  apiKey: "AIzaSyCmm74IjD9aFkZ8iU7Izqh6ypivlmKFt-A",
+  authDomain: "fuga-game.firebaseapp.com",
+  databaseURL: "https://fuga-game-default-rtdb.firebaseio.com",
+  projectId: "fuga-game",
+  storageBucket: "fuga-game.firebasestorage.app",
+  messagingSenderId: "191832481833",
+  appId: "1:191832481833:web:c6620cb38ac3f1adfd3c38"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+// Test connection
+db.ref('.info/connected').on('value', snap => {
+  if(snap.val()===true){
+    console.log('✅ Firebase connected');
+    const badge=document.getElementById('fbConnBadge');
+    if(badge){badge.textContent='🟢 ONLINE';badge.style.color='var(--grn)';}
+  } else {
+    console.log('⚠️ Firebase offline');
+    const badge=document.getElementById('fbConnBadge');
+    if(badge){badge.textContent='🔴 OFFLINE';badge.style.color='var(--red)';}
+  }
+});
+
+// ── Firebase helpers ──
+function fbSet(path, data){ return db.ref(path).set(data); }
+function fbUpdate(path, data){ return db.ref(path).update(data); }
+function fbGet(path){ return db.ref(path).once('value').then(s=>s.val()); }
+function fbOn(path, cb){ db.ref(path).on('value', s=>cb(s.val())); }
+function fbOff(path){ db.ref(path).off(); }
+function fbOnChild(path, cb){ db.ref(path).on('child_changed', s=>cb(s.key, s.val())); }
+function fbPush(path, data){ return db.ref(path).push(data); }
+function fbRemove(path){ return db.ref(path).remove(); }
+function fbOnDisconnect(path, data){ db.ref(path).onDisconnect().update(data); }
+
+// ── Room path builder ──
+function roomPath(sub){ return 'rooms/'+G.code+(sub?'/'+sub:''); }
+
+const LORE_CODES=['CUERVO','FÉNIX','SOMBRA','CENTINELA','ECLIPSE','PROTOCOLO','ARIA','VACÍO',
+  'ÁNGEL','NOCHE','FUGA','SILENCIO','CÓDIGO','ESPEJO','SEÑAL','PULSO','TRAIDOR','LIBRE',
+  'ORÁCULO','ATENAS','CARTHAGO','ZENÓN','PORTAL','VISIÓN','RADAR','SOMBRA'];
+function genCode(){
+  const base=LORE_CODES[Math.floor(Math.random()*LORE_CODES.length)];
+  const num=Math.floor(Math.random()*90+10);
+  return base+'-'+num;
+}
+
+/* ════════ MAP APPROVAL ════════ */
+const WEATHER_STATES=[
+  {id:'rain',icon:'🌧️',label:'Lluvia',effect:'Radar reducido al 70%. Libres tienen ventaja extra.',radarMult:1.43,notif:'ARIA: "Interferencia atmosférica. Radar operando al 70%."'},
+  {id:'clear',icon:'🌙',label:'Noche despejada',effect:'Condiciones normales. Visibilidad máxima.',radarMult:1,notif:'ARIA: "Condiciones óptimas. Comenzando protocolo."'},
+  {id:'wind',icon:'💨',label:'Viento fuerte',effect:'Movimiento en scooter penalizado. Radar sin cambios.',radarMult:1,notif:'ARIA: "Viento detectado. Movilidad reducida en zonas expuestas."'},
+  {id:'fog',icon:'🌫️',label:'Neblina',effect:'Visibilidad reducida. Todos ven menos en el mapa.',radarMult:1.2,notif:'ARIA: "Neblina. Reduciendo resolución del mapa."'},
+];
+
+function genCodeSync(){
+  return LORE_CODES[Math.floor(Math.random()*LORE_CODES.length)];
+}
+function createRoom(){
+  if(!G.playerId) G.playerId='p_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  G.code=genCodeSync();
+  G.isOrganizer=true;
+  G.step='ready';
+  renderLobby();
+}
+
+/* ════════ CONFIG ════════ */
+const CITIES=[
+  {name:'Nueva Atenas',alias:'El Laberinto',games:847},
+  {name:'Puerto Libre',alias:'La Ciudad Sin Nombre',games:234},
+  {name:'San Zenón',alias:'El Triángulo',games:512},
+  {name:'Villa Oscura',alias:'La Trampa',games:1203},
+  {name:'Nueva Carthago',alias:'El Corredor',games:389},
+];
+const EPISODES=['La Primera Noche','El Protocolo','Sin Ley','La Última Zona','Código Rojo','El Oráculo Despierta','El Traidor','La Ventana','Hora Cero','La Caza'];
+const OP_PREFIXES=['Operación','Protocolo','Código','Proyecto','Directiva'];
+const OP_NAMES=['Noche Roja','Sombra Azul','Pulso Cero','Centinela','Eclipse Total',
+  'Señal Perdida','Visión Ciega','Última Calle','Silencio Roto','Fuga Final',
+  'Radar Oscuro','Ciudad Muerta','Ángel Caído','Traidor Uno','Hora Cero'];
+function genOpName(){ return OP_PREFIXES[Math.floor(Math.random()*OP_PREFIXES.length)]+' '+OP_NAMES[Math.floor(Math.random()*OP_NAMES.length)]; }
+
+const LORE_PAGES=[
+  {text:'Una noche, sin explicación,\ntodos los <em>adultos desaparecieron.</em>'},
+  {text:'La ciudad quedó <em>nuestra.</em>\nSin reglas.\nSin límites.\nSin nadie que dijera dónde ir.'},
+  {text:'Algunos creyeron que había que\nmantener el orden.\nSe organizaron.\nEmpezaron a <strong>buscar a los demás.</strong>'},
+  {text:'Otros creyeron que por fin\neran <em>libres.</em>\nQue nadie tenía derecho\na decirles dónde estar.'},
+  {text:'En algún servidor olvidado,\nuna IA despertó.\n\nNo sabe de qué lado está.\n<em>Solo observa.</em>\nY a veces, susurra.'},
+  {logo:true},
+];
+
+const ROLES={
+  vigilante:{id:'vigilante',icon:'🔴',name:'VIGILANTE',color:'#ff1833',
+    desc:'Persigues por calles reales. El auto es tu ventaja. Las esquinas son tu límite.',
+    win:'Captura al 60% de los Libres antes de que escapen.',
+    passive:{icon:'⚡',name:'Instinto',desc:'Vibración cuando un Libre usa cualquier poder a menos de 200m'},
+    streetTip:'Ojo con calles de un solo sentido — los Libres a pie pueden ir en tu contra.',
+    powers:[
+      {id:'pulso',icon:'📡',name:'Pulso Forzado',desc:'Activa el radar ahora mismo',cd:180},
+      {id:'cerrar',icon:'🚫',name:'Cerrar Zona',desc:'Bloquea una Zona Segura por 90s. Obliga al Libre a moverse.',cd:240},
+      {id:'red',icon:'🕸️',name:'Red',desc:'Alerta si alguien cruza el radio de 3 cuadras a tu alrededor',cd:300},
+      {id:'emboscada',icon:'👻',name:'Emboscada',desc:'Desapareces del mapa enemigo por 60s. Máxima sorpresa.',cd:240},
+      {id:'interceptar',icon:'🔭',name:'Interceptar',desc:'Ves posición exacta de un Libre por 8 segundos',cd:300},
+    ]},
+  libre:{id:'libre',icon:'🟢',name:'LIBRE',color:'#00f07a',
+    desc:'Escapas por calles reales. Los pasajes son tu ventaja. El auto no puede seguirte.',
+    win:'60% de los Libres llega a una Zona Segura. Puedes sacrificarte para que otros escapen.',
+    passive:{icon:'💓',name:'Paranoia',desc:'Vibración cuando un Vigilante está a menos de 150m por calle'},
+    streetTip:'Los pasajes y calles peatonales son tu ventaja. El auto no puede entrar.',
+    powers:[
+      {id:'falsa',icon:'👻',name:'Señal Falsa',desc:'Tu GPS aparece en otro lugar del mapa por 75s',cd:240},
+      {id:'sombra',icon:'🌑',name:'Modo Sombra',desc:'Desapareces del radar completamente por 90s',cd:300},
+      {id:'trampa',icon:'⚠️',name:'Trampa de Calle',desc:'Marca una esquina — Vigilante que la cruza pierde radar 30s',cd:240},
+      {id:'hackeo',icon:'⚙️',name:'Hackeo',desc:'Reactiva una Zona Segura cerrada por 2 minutos',cd:300},
+      {id:'espejismo',icon:'🎭',name:'Espejismo',desc:'Crea un punto falso en movimiento en el mapa por 45s',cd:180},
+    ]},
+  oraculo:{id:'oraculo',icon:'🟣',name:'ORÁCULO',color:'#b06fff',
+    desc:'Ves el mapa completo. Conoces las calles de todos. Decides quién gana.',
+    win:'Tu equipo secreto gana — y nadie adivina de qué lado estabas.',
+    passive:{icon:'👁️',name:'Omnisciencia',desc:'Ves posición real de todos en tiempo real siempre'},
+    streetTip:'Ves las calles de todos. Puedes predecir rutas. Úsalo.',
+    powers:[
+      {id:'susurro',icon:'💬',name:'Susurro',desc:'Manda posición exacta de enemigo a tu aliado',cd:0},
+      {id:'silencio',icon:'🔇',name:'Silencio',desc:'Corta comunicaciones de un jugador por 60s',cd:0},
+      {id:'espejo',icon:'🪞',name:'Espejo',desc:'Un aliado ve el mapa completo por 10s',cd:0},
+      {id:'invertir',icon:'🔀',name:'Invertir',desc:'Invierte el radar de un Vigilante por 45s',cd:0},
+    ]},
+};
+
+const ORACLE_MODES=[
+  {id:'ia',icon:'🤖',name:'ARIA — IA Automática',desc:'La IA actúa como Oráculo. Habla con voz de sistema frío. Nadie necesita ese rol.'},
+  {id:'manual',icon:'🧠',name:'Manual',desc:'Alguien es el Oráculo. Ve todo. 4 intervenciones totales. Sin revelar bando.'},
+  {id:'traidor',icon:'🃏',name:'Modo Traidor',desc:'El Oráculo elige bando en secreto al minuto 10. Se revela al final. El rol más épico.'},
+];
+
+const MODES=[
+  {id:'barrio',name:'BARRIO',desc:'8-9 manzanas · 4-8 jugadores · 20 min',
+   badge:'INICIO',dur:1200,radar:30,zones:2,r:800,ventaja:120,zoneLock:180,evAt:[420,720,960]},
+  {id:'sector',name:'SECTOR',desc:'15 manzanas · 6-15 jugadores · 35 min',
+   badge:'CLÁSICO',dur:2100,radar:26,zones:3,r:1500,ventaja:150,zoneLock:240,evAt:[540,900,1440,1800]},
+  {id:'comuna',name:'COMUNA',desc:'Zona elegida · 10-25 jugadores · 50 min',
+   badge:'ÉPICO',dur:3000,radar:22,zones:4,r:3000,ventaja:180,zoneLock:300,evAt:[720,1200,1800,2400,2700]},
+  {id:'peaton',name:'PEATÓN',desc:'Sin autos · A pie/bici · 25 min',
+   badge:'SIN AUTO',dur:1500,radar:18,zones:2,r:600,ventaja:90,zoneLock:120,evAt:[360,720,1080]},
+  {id:'halloween',name:'HALLOWEEN 🎃',desc:'Nocturno especial · 45 min · Radar lento',
+   badge:'ESPECIAL',dur:2700,radar:45,zones:2,r:800,ventaja:120,zoneLock:180,evAt:[600,1200,1800,2400]},
+];
+
+const EVENTS=[
+  {title:'APAGÓN',sub:'Todos pierden el mapa por 90 segundos. Solo queda la brújula y tus instintos.',col:'var(--muted)',em:'🌑'},
+  {title:'VISIÓN TOTAL',sub:'Todos ven a todos durante 15 segundos. Aprovecha o escapa. Ahora.',col:'var(--grn)',em:'👁️'},
+  {title:'MODO PÁNICO',sub:'El radar pulsa cada 5 segundos por 45 segundos. Los Vigilantes ven casi todo.',col:'var(--red)',em:'⚡'},
+  {title:'ZONA MALDITA',sub:'La zona marcada en el mapa delata a cualquiera que entre por 2 minutos.',col:'var(--org)',em:'💀'},
+  {title:'ROLES INVERTIDOS',sub:'Vigilantes y Libres intercambian información de radar por 60 segundos.',col:'var(--pur)',em:'🔀'},
+  {title:'TOQUE DE QUEDA',sub:'Una Zona Segura se cierra ahora. Los Libres deben moverse.',col:'var(--ylw)',em:'🚨'},
+  {title:'SUSURRO DE ARIA',sub:'La IA Oráculo revela la posición de un jugador aleatorio a todos.',col:'var(--blu)',em:'👾'},
+];
+
+const APODOS={
+  vigilante:{
+    highCaptures:{name:'EL TERROR',reason:'Capturó múltiples Libres en una sola noche'},
+    fast:{name:'EL RAYO',reason:'Primera captura en menos de 5 minutos'},
+    noCapture:{name:'EL FANTASMA',reason:'Vigilante sin una sola captura. Misterioso.'},
+    default:{name:'EL VIGILANTE',reason:'Guardián de las calles vacías'},
+  },
+  libre:{
+    escaped:{name:'EL INTOCABLE',reason:'Llegó a Zona Segura. Nadie pudo atraparlo.'},
+    decoy:{name:'EL ILUSIONISTA',reason:'Usó Señal Falsa para escapar con éxito'},
+    shadow:{name:'LA SOMBRA',reason:'Desapareció del radar en el momento exacto'},
+    captured:{name:'EL MÁRTIR',reason:'Fue capturado pero dio tiempo a sus compañeros'},
+  },
+  oraculo:{
+    traitor:{name:'EL TRAIDOR',reason:'Nadie adivinó su bando hasta el final'},
+    revealed:{name:'EL ESTRATEGA',reason:'Sus intervenciones cambiaron el resultado'},
+    ia:{name:'ARIA',reason:'La IA que todo lo ve y nada revela'},
+  },
+};
+
+const FAKES=[
+  {name:'Camila',role:'vigilante',pts:120},
+  {name:'Benjamín',role:'libre',pts:85},
+  {name:'Valentina',role:'libre',pts:150},
+  {name:'Rodrigo',role:'oraculo',pts:200},
+];
+
+/* ════════ STATE ════════ */
+const G={
+  tab:'create',step:'name',
+  name:'',role:null,mode:null,code:'',
+  powers:[],oracleMode:'ia',
+  pts:0,captures:0,escaped:false,
+  decoyUsed:false,shadowUsed:false,
+  gameTimer:0,gameDuration:0,
+  radarInterval:30,radarCd:30,
+  zoneLocked:true,zoneCdTimer:0,
+  powerCds:{},
+  oracleInterventions:0,
+  opName:'',
+  playerId:'',
+  isOrganizer:false,
+  fbPlayers:{},
+  screen:'lore',
+  hasCopilot:false,
+  mapApproved:false,
+  weatherEffect:null,
+  outOfBoundsStart:null,
+  borderWarning1:false,
+  capturing:false,captureCd:0,captureIv:null,
+  city:null,episode:'',
+  myPos:{lat:-33.4569,lng:-70.6483},
+  signalOk:true,
+};
+let timerIv=null,radarIv=null,zoneIv=null,map=null,myMarker=null,fakeMarkers=[],approvalMap=null;
+let lastMovePos=null,lastMoveTime=null,staticWarned=false;
+function checkStaticRule(lat,lng){
+  const now=Date.now();
+  if(!lastMovePos){ lastMovePos={lat,lng}; lastMoveTime=now; return; }
+  const dlat=(lat-lastMovePos.lat)*111320;
+  const dlng=(lng-lastMovePos.lng)*111320*Math.cos(lat*Math.PI/180);
+  const moved=Math.sqrt(dlat*dlat+dlng*dlng);
+  if(moved>50){ lastMovePos={lat,lng}; lastMoveTime=now; staticWarned=false; return; }
+  const staticSecs=Math.floor((now-lastMoveTime)/1000);
+  if(staticSecs>180&&!staticWarned){
+    staticWarned=true;
+    showNotif('📍','red','REGLA: Sin movimiento 3 min. Tu posición es visible para todos ahora.');
+    haptic([100,50,100]);
+    // In real version: broadcast exact position to all
+  }
+}
+
+/* ════════ SCREEN ════════ */
+function go(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.add('out'));
+  document.getElementById(id).classList.remove('out');
+  G.screen=id;
+}
+
+/* ════════ LORE ════════ */
+let lorePage=0;
+function initLore(){
+  G.city=CITIES[Math.floor(Math.random()*CITIES.length)];
+  G.episode=EPISODES[Math.floor(Math.random()*EPISODES.length)];
+  G.opName=genOpName();
+  G.opName=genOpName();
+  lorePage=0;
+  buildLorePages();
+  go('lore');
+}
+
+function buildLorePages(){
+  const container=document.getElementById('lorePages');
+  const dots=document.getElementById('loreDots');
+  container.innerHTML='';
+  dots.innerHTML='';
+
+  LORE_PAGES.forEach((p,i)=>{
+    const div=document.createElement('div');
+    div.className='lore-page'+(i===0?' active':'');
+    div.onclick=()=>advanceLore();
+
+    if(p.logo){
+      div.innerHTML=`<div class="lore-logo-wrap">
+        <div class="lp-num">${G.city.name.toUpperCase()} · ${G.episode.toUpperCase()}</div>
+        <div class="lore-logo">FU<span>G</span>A</div>
+        <div class="lore-sub">La ciudad es nuestra.</div>
+        <div class="lore-city-tag">📍 ${G.city.name} — "${G.city.alias}" · ${G.city.games.toLocaleString()} partidas jugadas</div>
+        <button class="btn-enter" onclick="event.stopPropagation();goLobby()">ENTRAR →</button>
+      </div>`;
+    } else {
+      const txt=p.text.replace(/\n/g,'<br>').replace(/<em>(.*?)<\/em>/g,'<em>$1</em>').replace(/<strong>(.*?)<\/strong>/g,'<strong>$1</strong>');
+      div.innerHTML=`<div class="lp-num">${i+1} / ${LORE_PAGES.length-1}</div>
+        <div class="lp-text">${txt}</div>
+        <div class="lp-tap">TOCA PARA CONTINUAR</div>`;
+    }
+    container.appendChild(div);
+
+    if(!p.logo){
+      const dot=document.createElement('div');
+      dot.className='ldot'+(i===0?' on':'');
+      dots.appendChild(dot);
+    }
+  });
+}
+
+function advanceLore(){
+  const pages=document.querySelectorAll('.lore-page');
+  const dots=document.querySelectorAll('.ldot');
+  if(lorePage<pages.length-1){
+    pages[lorePage].classList.remove('active');
+    lorePage++;
+    pages[lorePage].classList.add('active');
+    dots.forEach((d,i)=>d.classList.toggle('on',i===lorePage));
+  }
+}
+
+function goLobby(){
+  G.step='name';G.tab='create';
+  G.playerId=G.playerId||'p_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  go('lobby');
+  renderLobby();
+}
+
+/* ════════ LOBBY ════════ */
+function renderLobby(){
+  document.getElementById('tbStep').textContent=
+    {name:'1/4 NOMBRE',role:'2/4 ROL',power:'3/4 PODERES',mode:'4/4 MODO',ready:'SALA LISTA'}[G.step]||'LOBBY';
+  document.getElementById('lbody').innerHTML=G.tab==='create'?renderCreate():renderJoin();
+  document.getElementById('lbody').scrollTop=0;
+  // Update op name display if present
+  requestAnimationFrame(()=>{
+    const op=document.getElementById('opNameDisplay');
+    if(op) op.textContent=G.opName||'';
+    const bn=document.getElementById('btnNameNext');
+    if(bn) bn.disabled=!G.role||!G.name.trim();
+    const bp=document.getElementById('btnPowerNext');
+    if(bp) bp.disabled=G.role!=='oraculo'&&G.powers.length<2;
+    const bm=document.getElementById('btnModeNext');
+    if(bm) bm.disabled=!G.mode;
+    const bj=document.getElementById('joinBtn');
+    if(bj) bj.disabled=!G.name.trim()||G.code.length<3||!G.role;
+  });
+  // Set button states after render (avoids < in template literals)
+  requestAnimationFrame(()=>{
+    const bn=document.getElementById('btnNameNext');
+    if(bn) bn.disabled=!G.role||!G.name.trim();
+    const bp=document.getElementById('btnPowerNext');
+    if(bp) bp.disabled=!G.role==='oraculo'&&G.powers.length<2;
+    const bm=document.getElementById('btnModeNext');
+    if(bm) bm.disabled=!G.mode;
+  });
+}
+
+function renderCreate(){
+  const tabsHtml=`<div class="tabs mb20">
+    <button class="tab on">CREAR SALA</button>
+    <button class="tab" onclick="G.tab='join';G.step='name';renderLobby()">UNIRSE</button>
+  </div>`;
+
+  if(G.step==='name') return tabsHtml+`
+    <div class="sl">Tu nombre en el juego</div>
+    <input class="inp" placeholder="¿Cómo te llaman?" maxlength="14"
+      value="${G.name}" oninput="G.name=this.value">
+    <div class="sl" style="margin-top:16px">Elige tu rol</div>
+    <div class="role-grid mb20">
+      ${Object.values(ROLES).map(r=>`
+        <div class="role-card ${G.role===r.id?'on':''}" style="--ac:${r.color}" onclick="G.role='${r.id}';renderLobby()">
+          <div class="rc-icon">${r.icon}</div>
+          <div>
+            <div class="rc-name" style="${G.role===r.id?`color:${r.color}`:''}"> ${r.name}</div>
+            <div class="rc-desc">${r.desc}</div>
+            <div class="rc-win" style="color:${r.color}">🏆 ${r.win}</div>
+            ${G.role===r.id?`<div class="rc-passive">${r.passive.icon} <strong>${r.passive.name}:</strong> ${r.passive.desc}</div>`:''}
+          </div>
+        </div>`).join('')}
+    </div>
+    <button class="btn-main" onclick="G.step='power';renderLobby()" id="btnNameNext">ELEGIR PODERES →</button>
+  `;
+
+  if(G.step==='power'){
+    const rd=ROLES[G.role];
+    const isOracle=G.role==='oraculo';
+    return tabsHtml+`
+      <div class="sl">Tus poderes activos — elige 2</div>
+      <div style="font-family:var(--cond);font-size:14px;color:var(--muted);margin-bottom:14px">
+        ${isOracle?'Como Oráculo tienes las 4 intervenciones. Elige cómo quieres jugar.':
+        `Seleccionados: <strong style="color:${G.powers.length===2?'var(--ylw)':'var(--txt)'}">${G.powers.length}/2</strong> — Los poderes tienen enfriamiento. Úsalos en el momento correcto.`}
+      </div>
+      ${isOracle?`
+        <div class="sl">Modo Oráculo</div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+          ${ORACLE_MODES.map(m=>`
+            <div class="power-card ${G.oracleMode===m.id?'on':''}" onclick="G.oracleMode='${m.id}';renderLobby()">
+              <div class="pc-icon">${m.icon}</div>
+              <div class="pc-body">
+                <div class="pc-name">${m.name}</div>
+                <div class="pc-desc">${m.desc}</div>
+              </div>
+              <div class="pc-chk">${G.oracleMode===m.id?'✓':''}</div>
+            </div>`).join('')}
+        </div>
+        <div class="sl">Tus 4 intervenciones</div>
+      `:''}
+      <div class="power-grid mb20">
+        ${rd.powers.map(p=>{
+          const sel=G.powers.includes(p.id);
+          const dis=!isOracle&&!sel&&G.powers.length>=2;
+          const clickHandler = isOracle ? '' : `onclick="togglePower('${p.id}')"`;
+          return`<div class="power-card ${sel||isOracle?'on':''} ${dis?'maxed':''}" ${clickHandler}>
+            <div class="pc-icon">${p.icon}</div>
+            <div class="pc-body">
+              <div class="pc-name">${p.name}</div>
+              <div class="pc-desc">${p.desc}</div>
+              ${!isOracle?`<div class="pc-cd">⏱ Enfriamiento: ${Math.floor(p.cd/60)} min</div>`:''}
+            </div>
+            ${!isOracle?`<div class="pc-chk">${sel?'✓':''}</div>`:''}
+          </div>`;}).join('')}
+      </div>
+      <button class="btn-main" onclick="G.step='mode';renderLobby()" id="btnPowerNext">ELEGIR MODO →</button>
+      <button class="btn-sub" onclick="G.step='name';renderLobby()">← Atrás</button>
+    `;
+  }
+
+  if(G.step==='mode') return tabsHtml+`
+    ${G.role==='vigilante'?`
+    <div class="warn mb14" style="border-color:rgba(0,170,255,.3);background:rgba(0,170,255,.08)">
+      <p style="color:var(--muted)"><strong style="color:var(--blu)">🚗 ¿Vas con copiloto?</strong><br>
+      Como Vigilante en auto, el copiloto es <strong style="color:var(--txt)">obligatorio</strong>. El piloto SOLO conduce. Si vas solo, elige rol Libre o busca un copiloto antes de arrancar.</p>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button onclick="G.hasCopilot=true;this.parentElement.querySelectorAll('button').forEach(b=>b.style.opacity='.4');this.style.opacity='1';this.style.borderColor='var(--grn)';this.style.color='var(--grn)'" style="flex:1;padding:10px;background:transparent;border:1px solid var(--border);border-radius:var(--r);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;cursor:pointer">✅ SÍ, TENGO COPILOTO</button>
+        <button onclick="G.hasCopilot=false;this.parentElement.querySelectorAll('button').forEach(b=>b.style.opacity='.4');this.style.opacity='1';this.style.borderColor='var(--ylw)';this.style.color='var(--ylw)'" style="flex:1;padding:10px;background:transparent;border:1px solid var(--border);border-radius:var(--r);color:var(--muted);font-family:var(--cond);font-size:14px;font-weight:700;cursor:pointer">⚠️ VOY SOLO</button>
+      </div>
+    </div>`:''}
+    <div class="sl">Modo de juego</div>
+    <div class="mode-list mb20">
+      ${MODES.map(m=>`
+        <div class="mode-card ${G.mode===m.id?'on':''}" onclick="G.mode='${m.id}';renderLobby()">
+          <div>
+            <div class="mc-name">${m.name}</div>
+            <div class="mc-desc">${m.desc}</div>
+            <div class="mc-detail">📍 Radio: ${m.r<1000?m.r+'m':(m.r/1000).toFixed(1)+'km'} · ⏱ Ventaja: ${m.ventaja/60} min · 🏁 ${m.zones} zonas</div>
+          </div>
+          <span class="mc-badge">${m.badge}</span>
+        </div>`).join('')}
+    </div>
+    <button class="btn-main" onclick="createRoom()" id="btnModeNext">CREAR SALA →</button>
+    <button class="btn-sub" onclick="G.step='power';renderLobby()">← Atrás</button>
+  `;
+
+  // ready
+  const rd=ROLES[G.role],md=MODES.find(m=>m.id===G.mode);
+  const fbP=getFbPlayersForLobby();
+  const all=fbP.length>0?fbP:[{name:G.name,role:G.role,powers:G.powers,you:true},...FAKES.slice(0,2)];
+  return tabsHtml+`
+    <div class="code-box mb20">
+      <div class="cb-lbl">CÓDIGO DE SALA</div>
+      <div class="cb-val">${G.code}</div>
+      <div class="cb-hint">Compártelo — todos entran desde el navegador del celular</div>
+    <div style="font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--red);margin-top:10px;border-top:1px solid var(--border);padding-top:10px" id="opNameDisplay">—</div>
+    </div>
+    <div class="info-box mb14">
+      <div class="ib-title">PUNTO CERO — DONDE PARTEN TODOS</div>
+      <div class="ib-row"><div class="ib-icon">📍</div><div class="ib-text"><strong>Juntarse físicamente</strong> antes de empezar. El organizador define el punto — una plaza, un estacionamiento.</div></div>
+      <div class="ib-row"><div class="ib-icon">⏱️</div><div class="ib-text">Al arrancar, los <strong>Libres tienen ${md.ventaja/60} minutos</strong> para dispersarse por las calles. Los Vigilantes quedan bloqueados.</div></div>
+      <div class="ib-row"><div class="ib-icon">🏁</div><div class="ib-text">Las <strong>Zonas Seguras están en los bordes del mapa</strong> — al 60% del radio desde el centro. No puedes partir cerca de ellas.</div></div>
+      <div class="ib-row"><div class="ib-icon">🗺️</div><div class="ib-text">El juego ocurre en <strong>calles reales</strong>. No hay atajos por patios ni techos. Las calles de un solo sentido aplican para autos.</div></div>
+    </div>
+    <div class="warn mb14">
+      <p><strong>⚠️ Regla de Oro:</strong> Copiloto maneja la app. Piloto SOLO conduce. Semáforos siempre. Velocidad máxima del sector. El SOS no pausa el juego.</p>
+    </div>
+    <div class="sl">Jugadores conectados (${all.length})</div>
+    <div class="player-list mb20">
+      ${all.map(p=>{const r=ROLES[p.role];return`
+        <div class="player-row">
+          <div class="pr-dot" style="background:${r?.color||'#888'}"></div>
+          <div class="pr-name">${p.name}${p.you?`<span class="pr-you">(tú)</span>`:''}</div>
+          <div class="pr-role">${r?.name||'—'}</div>
+        </div>`;}).join('')}
+    </div>
+    <div class="info-box mb14" id="mapValidationBox">
+      <div class="ib-title">VALIDAR ZONA DE JUEGO</div>
+      <div class="ib-row"><div class="ib-icon">🗺️</div><div class="ib-text">El mapa se genera automáticamente. <strong>Verifica que las Zonas Seguras estén en lugares accesibles</strong> — plazas, estacionamientos, espacios abiertos con varias entradas.</div></div>
+      <div class="ib-row"><div class="ib-icon">📍</div><div class="ib-text">Punto Cero: <strong>donde están ahora</strong>. Zonas Seguras al 60% del radio.</div></div>
+      <div class="ib-row"><div class="ib-icon">⚠️</div><div class="ib-text">Si una zona quedó en un lugar incorrecto, cancela y ajusta el área antes de empezar.</div></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button onclick="G.mapValidated=true;document.getElementById('mapValidationBox').style.borderColor='rgba(0,240,122,.4)';document.getElementById('btnStart').disabled=false;this.style.color='var(--grn)';this.style.borderColor='var(--grn)';this.textContent='✅ MAPA APROBADO'" style="flex:1;padding:10px;background:transparent;border:1px solid var(--border);border-radius:var(--r);color:var(--muted);font-family:var(--cond);font-size:13px;font-weight:700;cursor:pointer">✅ MAPA OK</button>
+        <button onclick="showNotif('🗺️','ylw','Ajusta el área del mapa antes de continuar.')" style="flex:1;padding:10px;background:transparent;border:1px solid var(--border);border-radius:var(--r);color:var(--muted);font-family:var(--cond);font-size:13px;font-weight:700;cursor:pointer">⚠️ AJUSTAR</button>
+      </div>
+    </div>
+    <button class="btn-main" id="btnStart" onclick="beginCountdown()" disabled>🚀 ARRANCAR LA NOCHE</button>
+    <button class="btn-sub" onclick="G.step='mode';renderLobby()">← Atrás</button>
+  `;
+}
+
+function renderJoin(){
+  return`<div class="tabs mb20">
+    <button class="tab" onclick="G.tab='create';G.step='name';renderLobby()">CREAR SALA</button>
+    <button class="tab on">UNIRSE</button>
+  </div>
+  <div class="sl">Tu nombre</div>
+  <input class="inp" placeholder="¿Cómo te llaman?" maxlength="14" value="${G.name}" oninput="G.name=this.value">
+  <div class="sl" style="margin-top:8px">Código de sala</div>
+  <input class="inp inp-code mb20" placeholder="XXXXXX" maxlength="6" value="${G.code}" oninput="G.code=this.value.toUpperCase()">
+  <div class="sl">Tu rol</div>
+  <div class="role-grid mb20">
+    ${Object.values(ROLES).map(r=>`
+      <div class="role-card ${G.role===r.id?'on':''}" style="--ac:${r.color}" onclick="G.role='${r.id}';renderLobby()">
+        <div class="rc-icon">${r.icon}</div>
+        <div>
+          <div class="rc-name" style="${G.role===r.id?`color:${r.color}`:''}"> ${r.name}</div>
+          <div class="rc-win" style="color:${r.color}">🏆 ${r.win}</div>
+        </div>
+      </div>`).join('')}
+  </div>
+  <button class="btn-main" onclick="G.step='power';G.tab='create';renderLobby()" id="joinBtn">UNIRSE →</button>`;
+  // set disabled state
+  setTimeout(()=>{const b=document.getElementById('joinBtn');if(b)b.disabled=!G.name.trim()||G.code.length<6||!G.role;},0);
+}
+
+async function joinRoom(){
+  // Generate playerId if needed
+  if(!G.playerId) G.playerId='p_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+  G.isOrganizer=false;
+  // Verify room in Firebase
+  let roomData=null;
+  try{ roomData=await fbGet('rooms/'+G.code); } catch(e){ roomData=null; }
+  if(!roomData){
+    showNotif('❌','red','Sala "'+G.code+'" no encontrada. Verifica el código.');
+    return;
+  }
+  if(roomData.status==='ended'){
+    showNotif('❌','red','Esta partida ya terminó.');
+    return;
+  }
+  // Load room config
+  G.mode=roomData.mode||'barrio';
+  G.city=CITIES.find(c=>c.name===roomData.city)||CITIES[0];
+  G.episode=roomData.episode||'';
+  G.opName=roomData.opName||'';
+  G.weatherEffect=WEATHER_STATES.find(w=>w.id===roomData.weather)||WEATHER_STATES[1];
+  // Register in Firebase
+  try{
+    await fbSet('rooms/'+G.code+'/players/'+G.playerId,{
+      name:G.name,role:G.role,powers:G.powers,
+      lat:G.myPos?G.myPos.lat:-33.4569,lng:G.myPos?G.myPos.lng:-70.6483,
+      pts:0,captured:false,escaped:false,signal:'ok',lastSeen:Date.now(),
+    });
+  } catch(e){ showNotif('❌','red','Error conectando a Firebase. Intenta de nuevo.'); return; }
+  G.fbPlayers={};
+  G.step='ready'; G.tab='create';
+  renderLobby();
+  listenForGameStart();
+  listenForPlayers();
+  showFbStatus('Conectado a sala '+G.code+' ✓');
+}
+
+function showJoinError(msg){ showNotif('❌','red',msg); }
+
+function togglePower(id){
+  G.powers.includes(id)?G.powers=G.powers.filter(x=>x!==id):G.powers.length<2&&G.powers.push(id);
+  renderLobby();
+}
+
+
+
+function showMapApproval(){
+  go('mapApproval');
+  const md=MODES.find(m=>m.id===G.mode)||MODES[0];
+  // Detect weather (simulated — real version uses OpenWeatherMap API)
+  const wIdx=Math.floor(Math.random()*WEATHER_STATES.length);
+  G.weatherEffect=WEATHER_STATES[wIdx];
+  document.getElementById('maWeather').textContent=G.weatherEffect.icon+' '+G.weatherEffect.label+' — '+G.weatherEffect.effect;
+  document.getElementById('maRadius').textContent=md.r<1000?md.r+'m':(md.r/1000).toFixed(1)+'km'+' · '+md.zones+' zonas seguras';
+  document.getElementById('maZero').textContent='Tu posición actual (GPS)';
+  document.getElementById('maZones').textContent=md.zones+' plazas/puntos accesibles — toca para mover';
+
+  // Build approval map preview (SVG - works without server)
+  const mapEl=document.getElementById('mapApprovalMap');
+  mapEl.style.background='var(--s1)';
+  mapEl.style.display='flex';
+  mapEl.style.alignItems='center';
+  mapEl.style.justifyContent='center';
+  mapEl.style.flexDirection='column';
+  mapEl.style.gap='12px';
+  mapEl.style.padding='24px';
+  const cx=180,cy=140,rSvg=110;
+  const zoneAngles=[0.4,0.4+Math.PI,0.4+Math.PI*0.5,0.4+Math.PI*1.5];
+  let zonesSvg='';
+  for(let i=0;i<md.zones;i++){
+    const a=zoneAngles[i];
+    const zx=cx+rSvg*0.62*Math.sin(a);
+    const zy=cy-rSvg*0.62*Math.cos(a);
+    zonesSvg+=`<circle cx="${zx.toFixed(1)}" cy="${zy.toFixed(1)}" r="14" fill="rgba(0,240,122,.2)" stroke="#00f07a" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <text x="${zx.toFixed(1)}" y="${(zy+5).toFixed(1)}" text-anchor="middle" font-size="12">🏁</text>`;
+  }
+  mapEl.innerHTML=`
+    <svg viewBox="0 0 360 280" style="width:100%;max-width:360px" xmlns="http://www.w3.org/2000/svg">
+      <rect width="360" height="280" fill="#0a0a12"/>
+      <!-- Grid lines -->
+      <g stroke="rgba(255,255,255,.04)" stroke-width="1">
+        ${Array.from({length:9},(_,i)=>`<line x1="${i*45}" y1="0" x2="${i*45}" y2="280"/>`).join('')}
+        ${Array.from({length:7},(_,i)=>`<line x1="0" y1="${i*40}" x2="360" y2="${i*40}"/>`).join('')}
+      </g>
+      <!-- Boundary -->
+      <circle cx="${cx}" cy="${cy}" r="${rSvg}" fill="rgba(255,24,51,.05)" stroke="#ff1833" stroke-width="1.5" stroke-dasharray="8,6"/>
+      <!-- Safe zones -->
+      ${zonesSvg}
+      <!-- Punto cero -->
+      <circle cx="${cx}" cy="${cy}" r="8" fill="#ffe600" stroke="white" stroke-width="2"/>
+      <circle cx="${cx}" cy="${cy}" r="16" fill="none" stroke="rgba(255,230,0,.3)" stroke-width="1"/>
+      <!-- Labels -->
+      <text x="${cx}" y="${cy+30}" text-anchor="middle" fill="rgba(255,230,0,.7)" font-size="10" font-family="monospace" letter-spacing="1">PUNTO CERO</text>
+      <text x="10" y="20" fill="rgba(255,24,51,.6)" font-size="9" font-family="monospace">RADIO: ${md.r<1000?md.r+'m':(md.r/1000).toFixed(1)+'km'}</text>
+      <text x="10" y="34" fill="rgba(0,240,122,.6)" font-size="9" font-family="monospace">ZONAS: ${md.zones}</text>
+    </svg>
+    <div style="font-family:var(--cond);font-size:13px;color:var(--muted);text-align:center;line-height:1.6">
+      El mapa real se activa cuando el juego corra desde un servidor.<br>
+      <strong style="color:var(--txt)">La distribución de zonas es correcta.</strong>
+    </div>`;
+}
+
+async function approveMap(){
+  G.mapApproved=true;
+  if(approvalMap){approvalMap.remove();approvalMap=null;}
+
+  if(G.isOrganizer){
+    // Create room in Firebase
+    const md=MODES.find(m=>m.id===G.mode)||MODES[0];
+    const roomData={
+      code: G.code,
+      mode: G.mode,
+      city: G.city.name,
+      episode: G.episode,
+      opName: G.opName,
+      status: 'waiting',   // waiting → countdown → active → ended
+      organizer: G.name,
+      weather: G.weatherEffect?G.weatherEffect.id:'clear',
+      createdAt: Date.now(),
+      gameDuration: md.dur,
+      radarInterval: md.radar,
+      zones: md.zones,
+      radius: md.r,
+      ventaja: md.ventaja,
+      zoneLock: md.zoneLock,
+      centerLat: G.myPos.lat,
+      centerLng: G.myPos.lng,
+    };
+    await fbSet(roomPath(), roomData);
+    // Add organizer as first player
+    await fbSet(roomPath('players/'+G.playerId), {
+      name: G.name,
+      role: G.role,
+      powers: G.powers,
+      hasCopilot: G.hasCopilot,
+      oracleMode: G.oracleMode,
+      lat: G.myPos.lat,
+      lng: G.myPos.lng,
+      pts: 0,
+      captured: false,
+      escaped: false,
+      signal: 'ok',
+      lastSeen: Date.now(),
+    });
+    showFbStatus('Sala creada en Firebase ✓');
+  }
+  beginCountdown();
+}
+
+/* ════════ COUNTDOWN ════════ */
+function beginCountdown(){
+  go('countdown');
+  const r=ROLES[G.role];
+  const md=MODES.find(m=>m.id===G.mode);
+  document.getElementById('cdEpisode').textContent=`${G.city.name.toUpperCase()} · ${G.opName.toUpperCase()}`;
+  document.getElementById('cdRole').textContent=`${r.icon} ${r.name} — ${G.name.toUpperCase()}`;
+  document.getElementById('cdRole').style.color=r.color;
+
+  const msgs={
+    vigilante:['Espera tu momento...','Los Libres corren...','¡A CAZAR!'],
+    libre:['¡DISPERSARSE!','Usa las calles...','¡FUGA!'],
+    oraculo:['Conectando al servidor...','Visión total activa.','El Oráculo despierta.'],
+  };
+  const m=msgs[G.role]||['...','...','¡Ya!'];
+
+  const pwrs=G.role==='oraculo'?ROLES[G.role].powers:ROLES[G.role].powers.filter(p=>G.powers.includes(p.id));
+  document.getElementById('cdPowers').innerHTML=pwrs.map(p=>`<div class="cd-pill">${p.icon} ${p.name}</div>`).join('');
+  document.getElementById('cdTip').innerHTML=`<strong>Ventaja de calles:</strong> ${ROLES[G.role].streetTip}`;
+
+  let n=5;
+  document.getElementById('cdNum').textContent=n;
+  document.getElementById('cdMsg').textContent='Prepárate...';
+  const iv=setInterval(()=>{
+    n--;
+    document.getElementById('cdNum').textContent=n||'¡YA!';
+    if(n===3) document.getElementById('cdMsg').textContent=m[0];
+    if(n===1) document.getElementById('cdMsg').textContent=m[1];
+    if(n===0){ clearInterval(iv); document.getElementById('cdMsg').textContent=m[2];
+      setTimeout(()=>G.role==='libre'?initGame():startWaiting(),900); }
+  },1000);
+}
+
+/* ════════ WAITING (Vigilantes bloqueados) ════════ */
+function startWaiting(){
+  const md=MODES.find(m=>m.id===G.mode);
+  let w=md.ventaja;
+  go('waiting');
+  document.getElementById('waitNum').textContent=w;
+  const wiv=setInterval(()=>{
+    w--;
+    document.getElementById('waitNum').textContent=w;
+    if(w<=0){ clearInterval(wiv); initGame(); }
+  },1000);
+}
+
+/* ════════ FIREBASE REAL-TIME SYNC ════════ */
+
+// Show Firebase connection status
+function showFbStatus(msg){
+  const existing=document.getElementById('fbStatus');
+  if(existing) existing.remove();
+  const d=document.createElement('div');
+  d.id='fbStatus';
+  d.style.cssText='position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,240,122,.15);border:1px solid rgba(0,240,122,.4);border-radius:4px;padding:8px 16px;font-family:var(--cond);font-size:13px;color:var(--grn);z-index:9000;letter-spacing:1px;white-space:nowrap';
+  d.textContent=msg;
+  document.body.appendChild(d);
+  setTimeout(()=>d.remove(),3000);
+}
+
+// Listen for game start (non-organizer players)
+function listenForGameStart(){
+  fbOn(roomPath('status'), status=>{
+    if(status==='countdown'&&G.screen!=='countdown'&&G.screen!=='game'){
+      beginCountdown();
+    }
+    if(status==='active'&&G.screen==='waiting'){
+      initGame();
+    }
+  });
+}
+
+// Listen for all players in lobby (real-time player list)
+function listenForPlayers(){
+  fbOn(roomPath('players'), players=>{
+    G.fbPlayers = players||{};
+    // Re-render if on ready step
+    if(G.step==='ready') renderLobby();
+    // Update markers if in game
+    if(G.screen==='game') updateRemoteMarkers();
+  });
+}
+
+// GPS position broadcaster - sends position to Firebase every 3 seconds
+let gpsBroadcastIv=null;
+function startGPSBroadcast(){
+  if(gpsBroadcastIv) clearInterval(gpsBroadcastIv);
+  gpsBroadcastIv=setInterval(()=>{
+    if(!G.myPos||!G.code||!G.playerId) return;
+    const update={
+      lat: G.myPos.lat,
+      lng: G.myPos.lng,
+      lastSeen: Date.now(),
+      pts: G.pts,
+      captured: G.captured||false,
+      escaped: G.escaped||false,
+      signal: G.signalOk?'ok':'lost',
+    };
+    fbUpdate(roomPath('players/'+G.playerId), update).catch(()=>{});
+  },3000);
+  // On disconnect: mark as lost signal
+  fbOnDisconnect(roomPath('players/'+G.playerId), {signal:'lost',lastSeen:Date.now()});
+}
+
+function stopGPSBroadcast(){
+  if(gpsBroadcastIv){ clearInterval(gpsBroadcastIv); gpsBroadcastIv=null; }
+}
+
+// Remote player markers on map
+let remoteMarkers={};
+function updateRemoteMarkers(){
+  if(!map) return;
+  const players=G.fbPlayers||{};
+  Object.entries(players).forEach(([pid,p])=>{
+    if(pid===G.playerId) return; // skip self
+    if(!p.lat||!p.lng) return;
+    // Skip if signal lost > 60s
+    if(p.signal==='lost'&&Date.now()-p.lastSeen>60000) return;
+    const role=ROLES[p.role]||ROLES.libre;
+    const opacity=p.signal==='lost'?0.3:p.captured?0.4:0.8;
+    const icon=L.divIcon({
+      html:`<div style="width:30px;height:30px;border-radius:50%;background:${role.color};border:2px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:12px;opacity:${opacity};box-shadow:0 0 8px ${role.color}88">${p.captured?'💀':p.escaped?'🏁':role.icon}</div>`,
+      iconSize:[30,30],iconAnchor:[15,15],className:''
+    });
+    if(remoteMarkers[pid]){
+      remoteMarkers[pid].setLatLng([p.lat,p.lng]);
+      remoteMarkers[pid].setIcon(icon);
+    } else {
+      remoteMarkers[pid]=L.marker([p.lat,p.lng],{icon}).addTo(map);
+    }
+  });
+  // Remove markers for players who left
+  Object.keys(remoteMarkers).forEach(pid=>{
+    if(!players[pid]){ map.removeLayer(remoteMarkers[pid]); delete remoteMarkers[pid]; }
+  });
+}
+
+// Listen for game events (captures, zone changes, events)
+function listenForGameEvents(){
+  fbOn(roomPath('events'), events=>{
+    if(!events) return;
+    const evList=Object.values(events);
+    const latest=evList[evList.length-1];
+    if(!latest||latest.seen) return;
+    handleRemoteEvent(latest);
+  });
+  // Listen for zone lock status
+  fbOn(roomPath('zoneLocked'), locked=>{
+    if(locked===false&&G.zoneLocked){
+      G.zoneLocked=false;
+      document.getElementById('zoneStrip').classList.add('hidden');
+      document.getElementById('objStrip').style.top='68px';
+      document.getElementById('notifArea').style.top='116px';
+      showNotif('🏁','grn','¡Zonas Seguras ABIERTAS!');
+      haptic([50,50,150]);
+    }
+  });
+  // Listen for dynamic events
+  fbOn(roomPath('dynamicEvent'), ev=>{
+    if(!ev) return;
+    const evData=EVENTS.find(e=>e.title===ev.title);
+    if(evData) triggerEvent(evData);
+  });
+}
+
+function handleRemoteEvent(ev){
+  switch(ev.type){
+    case 'capture':
+      if(ev.targetId===G.playerId&&!G.captured){
+        G.captured=true;
+        showNotif('💀','red',`${ev.by} te capturó. Pasas a modo Fantasma.`);
+        haptic([300,100,300]);
+        fbUpdate(roomPath('players/'+G.playerId),{captured:true});
+      } else if(ev.targetId!==G.playerId){
+        showNotif('🎯','red',`${ev.by} capturó a ${ev.targetName}.`);
+      }
+      break;
+    case 'escaped':
+      if(ev.pid!==G.playerId) showNotif('🏁','grn',`${ev.name} llegó a Zona Segura.`);
+      break;
+    case 'power':
+      showNotif(ev.icon||'⚡','ylw',`${ev.name} usó ${ev.powerName}.`);
+      break;
+    case 'sos':
+      showNotif('🆘','red',`SOS de ${ev.name}. Posición compartida.`);
+      haptic([200,100,200]);
+      break;
+  }
+}
+
+// Broadcast a game event to all players
+function broadcastEvent(type, data){
+  if(!G.code) return;
+  fbPush(roomPath('events'),{type,...data,ts:Date.now()});
+}
+
+// Radar pulse broadcaster (organizer only)
+function broadcastRadarPulse(results){
+  if(!G.isOrganizer) return;
+  fbSet(roomPath('lastRadar'),{ts:Date.now(),results});
+}
+
+// Organizer starts the game for everyone
+async function startGameForAll(){
+  await fbUpdate(roomPath(),{status:'active',startedAt:Date.now()});
+  await fbSet(roomPath('zoneLocked'),true);
+  // Schedule zone unlock
+  const md=MODES.find(m=>m.id===G.mode)||MODES[0];
+  setTimeout(async()=>{
+    await fbSet(roomPath('zoneLocked'),false);
+  },md.zoneLock*1000);
+}
+
+// Get real players from Firebase for lobby
+function getFbPlayersForLobby(){
+  const players=G.fbPlayers||{};
+  return Object.entries(players).map(([pid,p])=>({
+    name:p.name,role:p.role,powers:p.powers||[],you:pid===G.playerId
+  }));
+}
+
+/* ════════ GAME ════════ */
+function initGame(){
+  go('game');
+  const r=ROLES[G.role],md=MODES.find(m=>m.id===G.mode)||MODES[0];
+  G.pts=0;G.captures=0;G.escaped=false;G.captured=false;G.decoyUsed=false;G.shadowUsed=false;
+  G.oracleInterventions=0;
+  G.outOfBoundsStart=null;G.borderWarning1=false;
+  G.screen='game';
+  remoteMarkers={};
+  G.powerCds={};G.powers.forEach(p=>G.powerCds[p]=0);
+  G.gameDuration=md.dur;G.gameTimer=md.dur;
+  G.radarInterval=md.radar;G.radarCd=md.radar;
+  G.zoneLocked=true;G.zoneCdTimer=md.zoneLock;
+
+  // HUD
+  document.getElementById('gDot').style.background=r.color;
+  document.getElementById('gName').textContent=r.name;
+  document.getElementById('gName').style.color=r.color;
+  document.getElementById('gPts').textContent='0 PTS';
+
+  // Zone lock strip
+  document.getElementById('zoneStrip').classList.remove('hidden');
+  document.getElementById('zoneStrip').classList.add('locked');
+
+  // Objective
+  document.getElementById('objI').textContent=G.role==='vigilante'?'🎯':G.role==='libre'?'🏁':'👁️';
+  document.getElementById('objT').innerHTML={
+    vigilante:`<strong>Acércate 40m</strong> y mantente 8 seg para capturar. Respeta sentidos de calle.`,
+    libre:`<strong>Llega a 🏁</strong> por calles reales. Los pasajes son tu ventaja.`,
+    oraculo:`<strong>Ves todo.</strong> Usa tus 4 intervenciones. Tu bando se revela al final.`,
+  }[G.role];
+
+  // Street bar
+  const sb=document.getElementById('streetBar');
+  sb.style.display='flex';
+  document.getElementById('streetText').innerHTML={
+    vigilante:`El auto va más rápido, pero <strong>no puede cruzar pasajes</strong>. Libres a pie sí.`,
+    libre:`Pasajes y calles peatonales son <strong>tu ventaja táctica</strong>. Los autos no entran.`,
+    oraculo:`Ves las calles de todos. <strong>Predice rutas.</strong> Manda info en el momento exacto.`,
+  }[G.role];
+
+  // Panels
+  document.getElementById('radarPanel').style.display=G.role==='vigilante'?'block':'none';
+
+  buildPowerBar();
+  buildActions();
+  initMap(md);
+  startTimers(md);
+  scheduleEvents(md);
+
+  // Vigilante map blackout during libre ventaja
+  if(G.role==='vigilante'){
+    const md2=MODES.find(m=>m.id===G.mode)||MODES[0];
+    applyMapBlackout(true);
+    showNotif('🌑','ylw',`Mapa bloqueado ${md2.ventaja/60} min. Los Libres se dispersan.`);
+    setTimeout(()=>{
+      applyMapBlackout(false);
+      showNotif('📡','red','¡Mapa activo! El radar está encendido. La caza comienza.');
+      haptic([200,100,200]);
+    }, md2.ventaja*1000);
+  }
+  // Signal simulation
+  simulateSignal();
+
+  // Weather detection
+  fetchWeather();
+
+  // Welcome
+  setTimeout(()=>showNotif('🌆','grn',`${G.opName} · ${G.city.name} · ¡Comienza!`),700);
+  if(G.zoneLocked) setTimeout(()=>showNotif('🔒','ylw',`Zonas Seguras cerradas por ${md.zoneLock/60} min. ¡Dispersarse!`),1800);
+
+  // ARIA intro if oracle IA
+  if(G.oracleMode==='ia'||G.role!=='oraculo'){
+    setTimeout(()=>showNotif('👾','pur',`ARIA: "Detectando ${FAKES.length+1} señales activas en ${G.city.name}. Monitoreando."`),3000);
+  }
+
+  // Apply weather effect
+  if(G.weatherEffect){
+    const wb=document.getElementById('weatherBanner');
+    wb.classList.remove('hidden','rain','clear','wind','fog');
+    wb.classList.add(G.weatherEffect.id);
+    document.getElementById('weatherIcon').textContent=G.weatherEffect.icon;
+    document.getElementById('weatherText').textContent=G.weatherEffect.label+' — '+G.weatherEffect.effect;
+    // Adjust radar interval for rain/fog
+    if(G.weatherEffect.radarMult>1){
+      G.radarInterval=Math.round(G.radarInterval*G.weatherEffect.radarMult);
+      G.radarCd=G.radarInterval;
+    }
+    setTimeout(()=>showNotif(G.weatherEffect.icon,'blu',G.weatherEffect.notif),4500);
+    // Hide weather banner after 20s
+    setTimeout(()=>wb.classList.add('hidden'),20000);
+  }
+
+  // Mapa negro para Vigilantes durante ventaja inicial
+  if(G.role==='vigilante'&&map){
+    map.getContainer().style.filter='brightness(0)';
+    setTimeout(()=>{
+      map.getContainer().style.filter='';
+      map.getContainer().style.transition='filter 2s';
+      showNotif('👁️','red','¡Radar ACTIVO! El mapa se enciende. ¿Dónde están?');
+      haptic([100,50,200]);
+    },(MODES.find(m=>m.id===G.mode)||MODES[0]).ventaja*1000);
+  }
+}
+
+/* ════════ MAP ════════ */
+function initMap(md){
+  if(map){map.remove();map=null;} fakeMarkers.forEach(m=>{if(m.iv) clearInterval(m.iv);}); fakeMarkers=[];
+  const lat=-33.4569,lng=-70.6483,r=md.r;
+  const zoom=r<=700?16:r<=1600?15:14;
+
+  map=L.map('map',{center:[lat,lng],zoom,zoomControl:false,attributionControl:false});
+  const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19});
+  tileLayer.on('tileerror', ()=>{
+    const el=document.getElementById('mapOfflineMsg');
+    if(el) el.style.display='flex';
+  });
+  tileLayer.addTo(map);
+
+  // boundary
+  L.circle([lat,lng],{radius:r,color:'#ff1833',fillColor:'#ff1833',fillOpacity:.04,weight:1.5,dashArray:'10,8'}).addTo(map);
+  L.circle([lat,lng],{radius:r*0.9,color:'#ff1833',fillColor:'transparent',weight:.5,dashArray:'4,12',opacity:.3}).addTo(map);
+
+  // safe zones — always at 60% of radius from center, on "street corners"
+  const zoneAngles=[0.4,0.4+Math.PI,0.4+Math.PI*0.5,0.4+Math.PI*1.5];
+  for(let i=0;i<md.zones;i++){
+    const a=zoneAngles[i];
+    const d=r*0.62; // always 62% of radius = far from start
+    const zl=lat+(d*Math.cos(a))/111320;
+    const zg=lng+(d*Math.sin(a))/(111320*Math.cos(lat*Math.PI/180));
+    L.circle([zl,zg],{radius:60,color:'#00f07a',fillColor:'#00f07a',fillOpacity:.08,weight:2,dashArray:'6,6',opacity:G.zoneLocked?.3:1}).addTo(map);
+    L.marker([zl,zg],{icon:L.divIcon({
+      html:`<div style="font-size:22px;filter:drop-shadow(0 0 8px #00f07a);opacity:${G.zoneLocked?.4:1}">🏁</div>`,
+      iconSize:[32,32],iconAnchor:[16,16],className:''
+    })}).addTo(map);
+  }
+
+  // Punto Cero marker
+  L.marker([lat,lng],{icon:L.divIcon({
+    html:`<div style="width:14px;height:14px;border-radius:50%;background:var(--ylw);border:2px solid white;box-shadow:0 0 10px #ffe600"></div>`,
+    iconSize:[14,14],iconAnchor:[7,7],className:''
+  })}).addTo(map).bindPopup('📍 Punto Cero — todos parten desde aquí');
+
+  // My marker
+  const role=ROLES[G.role];
+  myMarker=L.marker([lat,lng],{
+    icon:L.divIcon({
+      html:`<div style="width:38px;height:38px;border-radius:50%;background:${role.color};border:3px solid rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 16px ${role.color},0 0 32px ${role.color}44">${role.icon}</div>`,
+      iconSize:[38,38],iconAnchor:[19,19],className:''
+    }),zIndexOffset:1000
+  }).addTo(map);
+
+  // Fake players — spread on streets not inside blocks
+  FAKES.forEach((p,i)=>{
+    const angles=[0.8,2.2,3.6,4.8];
+    const d=md.r*(0.18+i*.08+Math.random()*.12);
+    const pl=lat+(d*Math.cos(angles[i]))/111320;
+    const pg=lng+(d*Math.sin(angles[i]))/(111320*Math.cos(lat*Math.PI/180));
+    const pr=ROLES[p.role];
+    const mk=L.marker([pl,pg],{
+      icon:L.divIcon({
+        html:`<div style="width:30px;height:30px;border-radius:50%;background:${pr.color};border:2px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.72">${pr.icon}</div>`,
+        iconSize:[30,30],iconAnchor:[15,15],className:''
+      })
+    }).addTo(map);
+    const fmObj={marker:mk,iv:null};
+    fakeMarkers.push(fmObj);
+    // Simulate movement along street grid (right angles, not diagonal)
+    let curLat=pl,curLng=pg;
+    fmObj.iv=setInterval(()=>{
+      // Move in cardinal directions only (simulating streets)
+      const dir=Math.floor(Math.random()*4);
+      const step=0.0003+Math.random()*0.0004;
+      if(dir===0) curLat+=step;
+      else if(dir===1) curLat-=step;
+      else if(dir===2) curLng+=step;
+      else curLng-=step;
+      // Keep within radius
+      const dlat=(curLat-lat)*111320,dlng=(curLng-lng)*111320*Math.cos(lat*Math.PI/180);
+      if(Math.sqrt(dlat*dlat+dlng*dlng)<md.r*0.85) mk.setLatLng([curLat,curLng]);
+      else { curLat=pl; curLng=pg; mk.setLatLng([pl,pg]); }
+    },2200+i*600);
+  });
+
+  if(navigator.geolocation){
+    navigator.geolocation.watchPosition(pos=>{
+      const {latitude:gLat,longitude:gLng}=pos.coords;
+      G.myPos={lat:gLat,lng:gLng};
+      myMarker.setLatLng([gLat,gLng]);
+      updateSignal('ok');
+      checkStaticRule(gLat,gLng);
+      const md=MODES.find(m=>m.id===G.mode)||MODES[0];
+      checkBorderViolation(gLat,gLng,-33.4569,-70.6483,md.r);
+    },()=>updateSignal('lost'),{enableHighAccuracy:true,maximumAge:4000});
+  }
+}
+
+/* ════════ SIGNAL ════════ */
+function applyMapBlackout(on){
+  if(!map) return;
+  const overlay=document.getElementById('mapBlackout');
+  if(overlay) overlay.style.display=on?'flex':'none';
+  // Also hide fake markers during blackout
+  fakeMarkers.forEach(fm=>{ if(fm.marker) fm.marker.setOpacity(on?0:0.72); });
+}
+
+function simulateSignal(){
+  setTimeout(()=>updateSignal('weak'),45000);
+  setTimeout(()=>updateSignal('ok'),55000);
+  setTimeout(()=>{ updateSignal('lost'); showNotif('📡','ylw','Señal GPS perdida. Marcado como "Sin señal" para todos.'); },120000);
+  setTimeout(()=>updateSignal('ok'),135000);
+}
+
+function updateSignal(status){
+  const pill=document.getElementById('signalPill');
+  const txt=document.getElementById('signalTxt');
+  G.signalOk=status==='ok';
+  pill.className='signal-pill '+({ok:'',weak:'weak',lost:'lost'}[status]);
+  txt.textContent={ok:'GPS OK',weak:'GPS DÉBIL',lost:'SIN SEÑAL'}[status];
+}
+
+/* ════════ POWER BAR ════════ */
+function buildPowerBar(){
+  const bar=document.getElementById('powerBar');
+  const rd=ROLES[G.role];
+  const pwrs=G.role==='oraculo'?rd.powers.slice(0,4):rd.powers.filter(p=>G.powers.includes(p.id));
+  if(!pwrs.length){bar.style.display='none';return;}
+  bar.style.display='flex';
+  bar.innerHTML=pwrs.map(p=>`
+    <div class="pb-slot ready" id="pb_${p.id}" onclick="activatePower('${p.id}')">
+      <div class="pb-icon">${p.icon}</div>
+      <div class="pb-name">${p.name}</div>
+      <div class="pb-cd-txt" id="pbcd_${p.id}">LISTO</div>
+      <div class="pb-cd-bar" id="pbbar_${p.id}" style="width:0%"></div>
+    </div>`).join('');
+}
+
+function buildActions(){
+  let html='';
+  if(G.role==='vigilante') html+=`<button class="act-btn ab-cap" onclick="tryCapture()"><span class="ab-i">🎯</span><span class="ab-l">CAPTURAR</span></button>`;
+  if(G.role==='libre') html+=`<button class="act-btn ab-safe" id="btnSafe" onclick="reachSafe()"><span class="ab-i">🏁</span><span class="ab-l">ZONA SEGURA</span></button>`;
+  html+=`<button class="act-btn ab-sur" onclick="showSurrender()"><span class="ab-i">🚪</span><span class="ab-l">RENDIRSE</span></button>
+  <button class="act-btn ab-sos" onclick="showSOS()"><span class="ab-i">🆘</span><span class="ab-l">SOS</span></button>`;
+  document.getElementById('actRow').innerHTML=html;
+}
+
+/* ════════ TIMERS ════════ */
+function startTimers(md){
+  clearInterval(timerIv);clearInterval(radarIv);clearInterval(zoneIv);
+
+  // Zone unlock countdown
+  zoneIv=setInterval(()=>{
+    G.zoneCdTimer--;
+    if(G.zoneCdTimer>0){
+      document.getElementById('zoneCd').textContent=G.zoneCdTimer+'s';
+    } else {
+      clearInterval(zoneIv);
+      G.zoneLocked=false;
+      document.getElementById('zoneStrip').classList.add('hidden');
+      document.getElementById('objStrip').style.top='68px';
+      document.getElementById('notifArea').style.top='116px';
+      showNotif('🏁','grn','¡Zonas Seguras ABIERTAS! Los Libres pueden llegar a destino.');
+      haptic([50,50,150]);
+    }
+  },1000);
+
+  // Main timer
+  timerIv=setInterval(()=>{
+    G.gameTimer--;
+    const m=String(Math.floor(G.gameTimer/60)).padStart(2,'0');
+    const s=String(G.gameTimer%60).padStart(2,'0');
+    document.getElementById('gTime').textContent=`${m}:${s}`;
+
+    // Cooldowns
+    Object.keys(G.powerCds).forEach(id=>{
+      if(G.powerCds[id]>0){ G.powerCds[id]--; refreshPowerSlot(id); }
+    });
+
+    // Time warnings
+    if(G.gameTimer===300) showNotif('⏰','ylw','¡5 minutos! ¿Dónde están todos?');
+    if(G.gameTimer===120){ showNotif('🚨','red','¡2 minutos! Última jugada.'); haptic([100,50,100,50,200]); }
+    if(G.gameTimer===60) showNotif('🚨','red','¡ÚLTIMO MINUTO! Zonas cerrándose.');
+    if(G.gameTimer<=0) endGame();
+
+    // ARIA commentary
+    ariaComment();
+    // Border proximity check
+    checkBorderProximity();
+    // Static player check (every 30s)
+    if(G.gameTimer%30===0) checkStaticPlayer();
+  },1000);
+
+  // Radar
+  if(G.role==='vigilante'){
+    radarIv=setInterval(()=>{
+      G.radarCd--;
+      const pct=(G.radarCd/G.radarInterval)*100;
+      document.getElementById('rFill').style.width=pct+'%';
+      document.getElementById('rSec').textContent=G.radarCd+'s';
+      if(G.radarCd<=0){ radarPulse(); G.radarCd=G.radarInterval; }
+    },1000);
+  }
+
+  // Libre: paranoia passive
+  if(G.role==='libre'){
+    setInterval(()=>{
+      if(Math.random()>.85){
+        const danger=document.getElementById('dangerOverlay');
+        danger.classList.remove('hidden');
+        showNotif('💓','red','Paranoia: Vigilante detectado cerca. ¡Muévete!');
+        haptic([30,20,30,20,30]);
+        setTimeout(()=>danger.classList.add('hidden'),3000);
+      }
+    },15000);
+  }
+}
+
+function refreshPowerSlot(id){
+  const rd=ROLES[G.role];
+  const pwr=rd.powers.find(p=>p.id===id); if(!pwr) return;
+  const slot=document.getElementById(`pb_${id}`);
+  const cdEl=document.getElementById(`pbcd_${id}`);
+  const barEl=document.getElementById(`pbbar_${id}`);
+  if(!slot) return;
+  const cd=G.powerCds[id];
+  if(cd>0){
+    slot.classList.add('cd'); slot.classList.remove('ready');
+    cdEl.textContent=cd>59?`${Math.floor(cd/60)}:${String(cd%60).padStart(2,'0')}`:`${cd}s`;
+    barEl.style.width=((pwr.cd-cd)/pwr.cd*100)+'%';
+  } else {
+    slot.classList.remove('cd'); slot.classList.add('ready');
+    cdEl.textContent='LISTO'; barEl.style.width='0%';
+    showNotif('✅','grn',`${pwr.name} listo para usar.`);
+  }
+}
+
+function radarPulse(){
+  const b=document.getElementById('rBlink');
+  b.style.background='#ff1833'; b.style.boxShadow='0 0 10px #ff1833';
+  setTimeout(()=>{b.style.background='var(--grn)';b.style.boxShadow='';},700);
+  haptic([100]);
+
+  // Use REAL Firebase player positions
+  const players=G.fbPlayers||{};
+  const libres=Object.entries(players).filter(([pid,p])=>p.role==='libre'&&!p.captured&&pid!==G.playerId);
+  const dirs=['norte','sur','este','oeste','noreste','noroeste','sureste','suroeste'];
+
+  if(libres.length>0){
+    // Calculate real distance to each libre
+    libres.forEach(([pid,p])=>{
+      if(!p.lat||!p.lng) return;
+      const dlat=(p.lat-G.myPos.lat)*111320;
+      const dlng=(p.lng-G.myPos.lng)*111320*Math.cos(G.myPos.lat*Math.PI/180);
+      const dist=Math.round(Math.sqrt(dlat*dlat+dlng*dlng));
+      // Add GPS noise (±20m for realism)
+      const noisyDist=dist+Math.floor((Math.random()-.5)*40);
+      // Calculate rough direction
+      const angle=Math.atan2(dlng,dlat)*(180/Math.PI);
+      const dir=dirs[Math.round((angle+180)/45)%8]||dirs[0];
+      showNotif('📡','red',`Radar: ${p.name} a ~${noisyDist}m al ${dir} — por calle.`);
+      // Check capture proximity (within 40m = start capture countdown)
+      if(dist<40&&G.role==='vigilante'&&!G.capturing){
+        showNotif('🎯','red','¡MENOS DE 40M! Activa CAPTURAR y mantente cerca 8 segundos.');
+        haptic([200,50,200]);
+      }
+    });
+  } else {
+    // Fallback if no Firebase players (demo mode)
+    showNotif('📡','red','Radar activo. Buscando señales...');
+  }
+}
+
+/* ════════ ARIA ════════ */
+let ariaLastComment=0;
+const ariaLines=[
+  `ARIA: "Temperatura de la zona: elevada. ${Math.floor(Math.random()*4)+1} señales en movimiento."`,
+  `ARIA: "Patrón detectado. Alguien se mueve en círculos."`,
+  `ARIA: "Probabilidad de captura en próximos 2 min: ${Math.floor(Math.random()*60+30)}%."`,
+  `ARIA: "Una señal acaba de desaparecer del mapa. Modo Sombra activo."`,
+  `ARIA: "El Punto Cero ha quedado vacío. Todos se dispersaron."`,
+  `ARIA: "Anomalía detectada en sector norte. Posible señuelo."`,
+];
+function ariaComment(){
+  if(G.gameTimer%90===0&&G.gameTimer!==ariaLastComment){
+    ariaLastComment=G.gameTimer;
+    const line=ariaLines[Math.floor(Math.random()*ariaLines.length)];
+    showNotif('👾','pur',line);
+  }
+}
+
+/* ════════ EVENTS ════════ */
+function scheduleEvents(md){
+  md.evAt.forEach((t,i)=>{
+    const ms=(md.dur-t)*1000;
+    if(ms>0) setTimeout(()=>triggerEvent(EVENTS[i%EVENTS.length]),ms);
+  });
+  // Simulated actions
+  setTimeout(()=>showNotif('🟢','grn','Valentina activó Modo Sombra — desapareció del radar.'),38000);
+  setTimeout(()=>showNotif('🔴','red','Rodrigo (Oráculo) envió un susurro a los Vigilantes.'),72000);
+  setTimeout(()=>showNotif('⚠️','ylw','Trampa detectada en esquina de Irarrázaval con Ñuñoa.'),105000);
+  setTimeout(()=>showNotif('💀','red','Benjamín fue capturado. Pasa a ser Refuerzo Vigilante.'),148000);
+}
+
+function triggerEvent(ev){
+  const b=document.getElementById('evBanner');
+  document.getElementById('evTitle').textContent=ev.title;
+  document.getElementById('evTitle').style.color=ev.col;
+  document.getElementById('evSub').textContent=ev.sub;
+  b.classList.remove('hidden');
+  showNotif(ev.em,'ylw','EVENTO: '+ev.title);
+  haptic([100,50,100,50,200]);
+  setTimeout(()=>b.classList.add('hidden'),4500);
+  // Organizer broadcasts event to all players
+  if(G.isOrganizer&&G.code){
+    fbSet(roomPath('dynamicEvent'),{title:ev.title,sub:ev.sub,ts:Date.now()}).catch(()=>{});
+  }
+}
+
+/* ════════ CAPTURE ════════ */
+function tryCapture(){
+  if(G.capturing) return;
+  // Find nearest libre from Firebase positions
+  const players=G.fbPlayers||{};
+  let nearestId=null,nearestName='Libre',nearestDist=999999;
+  Object.entries(players).forEach(([pid,p])=>{
+    if(p.role!=='libre'||p.captured||pid===G.playerId) return;
+    if(!p.lat||!p.lng) return;
+    const dlat=(p.lat-G.myPos.lat)*111320;
+    const dlng=(p.lng-G.myPos.lng)*111320*Math.cos(G.myPos.lat*Math.PI/180);
+    const dist=Math.sqrt(dlat*dlat+dlng*dlng);
+    if(dist<nearestDist){ nearestDist=dist; nearestId=pid; nearestName=p.name; }
+  });
+  if(nearestDist>80&&Object.keys(players).length>1){
+    showNotif('❌','ylw','Ningún Libre a menos de 80m. Acércate más.');
+    return;
+  }
+  G.capturing=true; G.captureCd=8;
+  const t=nearestName;
+  const tid=nearestId;
+  document.getElementById('capName').textContent=`acorralando a ${t}`;
+  document.getElementById('capNum').textContent=8;
+  document.getElementById('capOverlay').classList.remove('hidden');
+  showNotif('🎯','red','¡8 segundos! Mantente en radio de 40m por calle.');
+  haptic([50,30,50,30,50]);
+
+  G.captureIv=setInterval(()=>{
+    G.captureCd--;
+    document.getElementById('capNum').textContent=G.captureCd;
+    haptic([20]);
+    if(G.captureCd<=0){
+      clearInterval(G.captureIv);
+      document.getElementById('capOverlay').classList.add('hidden');
+      G.capturing=false;
+      // Border exit during capture still counts (anti-cheat)
+      const borderEl=document.getElementById('borderWarning');
+      const exitingMap=borderEl&&!borderEl.classList.contains('hidden');
+      if(exitingMap){
+        showNotif('🚫','red','Salió del mapa huyendo — captura confirmada de todas formas.');
+        confirmCapture(t,tid);
+      } else {
+        // In real game: confirm if still within 40m, else escaped
+        const players2=G.fbPlayers||{};
+        const tp=tid&&players2[tid];
+        let stillClose=false;
+        if(tp&&tp.lat){
+          const dl=(tp.lat-G.myPos.lat)*111320;
+          const dg=(tp.lng-G.myPos.lng)*111320*Math.cos(G.myPos.lat*Math.PI/180);
+          stillClose=Math.sqrt(dl*dl+dg*dg)<60;
+        } else {
+          stillClose=Math.random()>.35; // fallback demo mode
+        }
+        stillClose?confirmCapture(t,tid):showNotif('❌','ylw','Se escapó en el último segundo. Dobló en una esquina.');
+      }
+    }
+  },1000);
+}
+
+function confirmCapture(name, targetId){
+  G.captures++;
+  const pts=G.captures===1?100:G.captures===2?75:50;
+  G.pts+=pts;
+  document.getElementById('gPts').textContent=G.pts+' PTS';
+
+  // Broadcast capture to Firebase
+  broadcastEvent('capture',{
+    by:G.name,
+    targetId:targetId||'unknown',
+    targetName:name||'Libre',
+    pts
+  });
+  fbUpdate(roomPath('players/'+G.playerId),{pts:G.pts,captures:G.captures});
+
+  // Epic capture moment screen
+  document.getElementById('cmName').textContent=name||'Libre';
+  document.getElementById('cmPts').textContent='+'+pts+' PTS';
+  go('capMoment');
+  G.screen='capMoment';
+  haptic([200,100,200]);
+  setTimeout(()=>{ go('game'); G.screen='game'; showNotif('🔄','ylw',name+' pasa a ser Refuerzo. Conoce las rutas de sus ex-compañeros.'); },2500);
+  if(G.captures>=3) setTimeout(endGame,8000);
+}
+
+function reachSafe(){
+  if(G.zoneLocked){
+    showNotif('🔒','ylw','Zonas Seguras cerradas. Espera que se abran.');
+    haptic([30,10,30]);
+    const btn=document.getElementById('btnSafe');
+    if(btn){ btn.style.animation='shake .3s ease'; setTimeout(()=>btn.style.animation='',400); }
+    return;
+  }
+  G.pts+=150; G.escaped=true;
+  document.getElementById('gPts').textContent=G.pts+' PTS';
+  showNotif('🏁','grn','¡ZONA SEGURA! +150 pts. ¡Estás a salvo! Nadie puede atraparte aquí.');
+  haptic([100,50,200]);
+  document.getElementById('btnSafe').disabled=true;
+  document.getElementById('btnSafe').style.opacity='.3';
+  broadcastEvent('escaped',{pid:G.playerId,name:G.name,pts:G.pts});
+  if(G.code&&G.playerId) fbUpdate(roomPath('players/'+G.playerId),{escaped:true,pts:G.pts}).catch(()=>{});
+}
+
+/* ════════ POWERS ════════ */
+function activatePower(id){
+  if(G.powerCds[id]>0) return;
+  const rd=ROLES[G.role];
+  const pwr=rd.powers.find(p=>p.id===id); if(!pwr) return;
+  if(G.role==='oraculo'){
+    if(G.oracleInterventions>=4){ showNotif('👾','pur','ARIA: "Intervenciones agotadas. Solo observo."'); return; }
+    G.oracleInterventions++;
+    const slot=document.getElementById('pb_'+id);
+    if(slot){ slot.style.opacity=(4-G.oracleInterventions)/4+0.25+''; }
+    showNotif('👾','pur',`ARIA: Intervención ${G.oracleInterventions}/4 ejecutada.`);
+  } else { G.powerCds[id]=pwr.cd; refreshPowerSlot(id); }
+  haptic([60]);
+  // Broadcast power use
+  const pwrData=ROLES[G.role].powers.find(p=>p.id===id);
+  if(pwrData) broadcastEvent('power',{name:G.name,powerName:pwrData.name,icon:pwrData.icon,pid:G.playerId});
+  const fx={
+    pulso:()=>{ G.radarCd=1; showNotif('📡','red','¡Pulso Forzado! Radar activa ahora.'); },
+    cerrar:()=>showNotif('🚫','red','Zona Segura desactivada 90s. Los Libres deben cambiar de ruta.'),
+    red:()=>showNotif('🕸️','ylw','Red activada. Alerta si alguien entra a tu radio.'),
+    emboscada:()=>showNotif('👻','pur','Modo Emboscada. Desapareciste del mapa enemigo por 60s.'),
+    interceptar:()=>{ const t=FAKES.filter(p=>p.role==='libre')[0]; showNotif('🔭','blu',`Interceptando... ${t?.name||'Libre'} en Calle ${['Irarrázaval','Ñuñoa','Pedro de Valdivia'][Math.floor(Math.random()*3)]}.`); },
+    falsa:()=>{ G.decoyUsed=true; showNotif('👻','grn','Señal Falsa activa. Tu GPS aparece 4 cuadras al norte por 75s.'); },
+    sombra:()=>{ G.shadowUsed=true; showNotif('🌑','grn','Modo Sombra. Invisible en el radar por 90s. Muévete por pasajes.'); },
+    trampa:()=>showNotif('⚠️','ylw','Trampa colocada en la esquina marcada. Vigilante que la cruce pierde radar 30s.'),
+    hackeo:()=>showNotif('⚙️','grn','¡Hackeo! Zona Segura cerrada reactivada por 2 minutos.'),
+    espejismo:()=>showNotif('🎭','grn','Espejismo lanzado. Punto falso moviéndose en el mapa por 45s.'),
+    susurro:()=>showNotif('💬','pur','Susurro enviado. Posición del enemigo revelada a tu aliado.'),
+    silencio:()=>showNotif('🔇','pur','Silencio activo. Un jugador perdió comunicaciones 60s.'),
+    espejo:()=>showNotif('🪞','pur','Espejo activo. Un aliado ve el mapa completo por 10s.'),
+    invertir:()=>showNotif('🔀','pur','Datos invertidos. Un Vigilante tiene el radar al revés por 45s.'),
+  };
+  if(fx[id]) fx[id]();
+}
+
+/* ════════ SOS / SURRENDER ════════ */
+function showSOS(){
+  document.getElementById('coTitle').textContent='¿EMERGENCIA REAL?';
+  document.getElementById('coBody').textContent='El SOS NO pausa el juego. Tu posición exacta se comparte con todos los jugadores y el organizador recibe alerta.\n\nSi es falso: descalificación automática.\n\n¿Quieres rendirte sin penalización? Usa el botón Rendirse.';
+  document.getElementById('coOk').textContent='SÍ, EMERGENCIA REAL';
+  document.getElementById('coOk').onclick=()=>{ showNotif('🆘','red','SOS ACTIVADO. Posición visible para todos.'); haptic([300,100,300]); broadcastEvent('sos',{name:G.name,lat:G.myPos.lat,lng:G.myPos.lng}); hideConfirm(); };
+  document.getElementById('confirmOv').classList.remove('hidden');
+}
+
+function showSurrender(){
+  document.getElementById('coTitle').textContent='¿RENDIRSE?';
+  document.getElementById('coBody').textContent='Sales del juego sin penalización. Tus puntos se conservan. Pasas a modo espectador — ves el mapa completo de todos hasta que termine la partida.';
+  document.getElementById('coOk').textContent='SÍ, ME RINDO';
+  document.getElementById('coOk').onclick=()=>{ hideConfirm(); endGame(); };
+  document.getElementById('confirmOv').classList.remove('hidden');
+}
+
+function hideConfirm(){ document.getElementById('confirmOv').classList.add('hidden'); }
+
+/* ════════ BORDER SYSTEM ════════ */
+let borderWarnings=0, borderTimer=null, outsideSince=null;
+function checkBorderViolation(lat,lng,centerLat,centerLng,radiusM){
+  const dlat=(lat-centerLat)*111320;
+  const dlng=(lng-centerLng)*111320*Math.cos(centerLat*Math.PI/180);
+  const dist=Math.sqrt(dlat*dlat+dlng*dlng);
+  const tolerance=30; // 30m buffer
+  if(dist>radiusM+tolerance){
+    if(!outsideSince) outsideSince=Date.now();
+    const secondsOut=Math.floor((Date.now()-outsideSince)/1000);
+    if(secondsOut>5&&secondsOut<=10) showNotif('⚠️','ylw','¡Cerca del límite! Vuelve al área de juego.');
+    if(secondsOut>15){
+      // First violation = warning, second = DQ
+      borderWarnings++;
+      outsideSince=null;
+      const bc=document.getElementById('borderCount');
+      if(bc) bc.textContent=borderWarnings;
+      if(borderWarnings===1){
+        showNotif('🚨','red','ADVERTENCIA: Saliste del mapa. Segunda vez = descalificación.');
+        haptic([200,100,200,100,200]);
+        // If being captured, capture still confirms
+        if(G.capturing) confirmCapture('Libre');
+      } else {
+        showNotif('💀','red','DESCALIFICADO. Saliste del mapa dos veces.');
+        haptic([500]);
+        setTimeout(endGame, 2000);
+      }
+    }
+  } else {
+    outsideSince=null;
+  }
+}
+
+/* ════════ WEATHER ════════ */
+const WEATHER_EFFECTS={
+  rain:{icon:'🌧️',label:'Lluvia detectada',effect:'Radar reducido al 70% por interferencia atmosférica.',radarMod:1.4,notifColor:'blu'},
+  clear:{icon:'🌙',label:'Noche despejada',effect:'Condiciones óptimas. Radar normal.',radarMod:1.0,notifColor:'grn'},
+  wind:{icon:'💨',label:'Viento fuerte',effect:'Visibilidad reducida. Los scooters van más lentos.',radarMod:1.1,notifColor:'ylw'},
+  fog:{icon:'🌫️',label:'Niebla',effect:'Radar extendido a 40 segundos. La ciudad está ciega.',radarMod:1.35,notifColor:'pur'},
+  hot:{icon:'🌡️',label:'Calor extremo',effect:'Condiciones normales. Hidratarse.',radarMod:1.0,notifColor:'org'},
+};
+function fetchWeather(){
+  if(!navigator.geolocation){applyWeather('clear');return;}
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude:lat,longitude:lon}=pos.coords;
+    fetch(`https://wttr.in/${lat},${lon}?format=j1`)
+      .then(r=>r.json())
+      .then(d=>{
+        const code=parseInt(d.current_condition[0].weatherCode);
+        const windKmph=parseInt(d.current_condition[0].windspeedKmph);
+        const tempC=parseInt(d.current_condition[0].temp_C);
+        let w='clear';
+        if(code>=200&&code<600) w='rain';
+        else if(windKmph>40) w='wind';
+        else if(code>=700&&code<800) w='fog';
+        else if(tempC>32) w='hot';
+        applyWeather(w);
+      })
+      .catch(()=>applyWeather('clear'));
+  },()=>applyWeather('clear'));
+}
+function applyWeather(type){
+  const w=WEATHER_EFFECTS[type];
+  G.weatherType=type;
+  // Adjust radar interval
+  const md=MODES.find(m=>m.id===G.mode)||MODES[0];
+  G.radarInterval=Math.round(md.radar*w.radarMod);
+  G.radarCd=G.radarInterval;
+  setTimeout(()=>{
+    showNotif(w.icon,w.notifColor,`${w.label} — ${w.effect}`);
+    if(type!=='clear') showNotif('📡',w.notifColor,`ARIA: "Radar ajustado a ${G.radarInterval}s por condiciones atmosféricas."`);
+  },2500);
+}
+
+/* ════════ HAPTIC ════════ */
+function haptic(pattern){
+  if(navigator.vibrate) navigator.vibrate(pattern);
+}
+
+/* ════════ NOTIFICATIONS ════════ */
+function showNotif(icon,type,msg){
+  const area=document.getElementById('notifArea');
+  const d=document.createElement('div');
+  d.className=`notif ${type}`;
+  d.innerHTML=`<span class="n-i">${icon}</span><span class="n-t">${msg}</span>`;
+  area.prepend(d);
+  while(area.children.length>3) area.removeChild(area.lastChild);
+  setTimeout(()=>{ if(d.parentNode) d.remove(); },5000);
+}
+
+/* ════════ BORDER PROXIMITY ════════ */
+function checkBorderProximity(){
+  if(!G.myPos||!G.mode) return;
+  const md=MODES.find(m=>m.id===G.mode); if(!md) return;
+  const lat=-33.4569,lng=-70.6483;
+  const dlat=(G.myPos.lat-lat)*111320;
+  const dlng=(G.myPos.lng-lng)*111320*Math.cos(lat*Math.PI/180);
+  const dist=Math.sqrt(dlat*dlat+dlng*dlng);
+  const bw=document.getElementById('borderWarning');
+  const pct=dist/md.r;
+
+  if(pct>0.85&&pct<=0.95){
+    // Warning zone
+    bw.classList.remove('hidden','danger');
+    document.getElementById('borderMsg').textContent='Acercándote al límite — '+Math.round((md.r-dist))+'m para salir del mapa';
+    haptic([30]);
+  } else if(pct>0.95){
+    // Danger zone
+    bw.classList.remove('hidden');
+    bw.classList.add('danger');
+    document.getElementById('borderMsg').textContent='⚠️ LÍMITE DEL MAPA — '+Math.round(dist-md.r)+'m fuera · Vuelve o queda descalificado';
+    haptic([100,30,100]);
+    // Track out-of-bounds time
+    if(!G.outOfBoundsStart) G.outOfBoundsStart=Date.now();
+    const outSecs=(Date.now()-G.outOfBoundsStart)/1000;
+    if(outSecs>15){
+      // First offense = warning, second = DQ
+      if(!G.borderWarning1){
+        G.borderWarning1=true; G.outOfBoundsStart=null;
+        showNotif('🚫','red','¡ADVERTENCIA! Saliste del mapa. Segunda vez = descalificación.');
+        haptic([200,100,200]);
+      } else {
+        showNotif('🚫','red','Descalificado por salir del mapa dos veces.');
+        endGame();
+      }
+    }
+  } else {
+    bw.classList.add('hidden');
+    G.outOfBoundsStart=null;
+  }
+}
+
+/* ════════ STATIC PLAYER DETECTION ════════ */
+// Tracks last positions to detect players standing still
+let lastMoveCheck={lat:null,lng:null,since:Date.now(),warned:false};
+function checkStaticPlayer(){
+  if(!G.myPos) return;
+  const moved=lastMoveCheck.lat&&
+    Math.abs(G.myPos.lat-lastMoveCheck.lat)*111320>50;
+  if(moved){
+    lastMoveCheck={lat:G.myPos.lat,lng:G.myPos.lng,since:Date.now(),warned:false};
+  } else {
+    const stillSecs=(Date.now()-lastMoveCheck.since)/1000;
+    if(stillSecs>180&&!lastMoveCheck.warned){
+      lastMoveCheck.warned=true;
+      // Player static for 3 min — reveal position
+      showNotif('📍','ylw','Sin movimiento por 3 minutos. Tu posición es visible para todos en tiempo real.');
+      haptic([100,50,100,50,100]);
+      // In real version: broadcast exact position to all players
+    }
+  }
+}
+
+/* ════════ END GAME ════════ */
+function endGame(){
+  clearInterval(timerIv);clearInterval(radarIv);clearInterval(zoneIv);
+  if(G.captureIv) clearInterval(G.captureIv);
+
+  const md=MODES.find(m=>m.id===G.mode);
+  const elapsed=md.dur-G.gameTimer;
+  const mins=Math.floor(elapsed/60),secs=elapsed%60;
+
+  let emoji,result,sub;
+  if(G.role==='vigilante'){
+    if(G.captures>0){emoji='🏆';result='¡VIGILANTE!';sub=`Capturaste a ${G.captures}. Las calles de ${G.city.name} están bajo control.`;}
+    else{emoji='😤';result='ESCAPARON';sub='Los Libres conocían mejor las calles esta vez.';}
+  } else if(G.escaped){emoji='🏁';result='¡LIBRE!';sub=`Nadie pudo atraparte en las calles de ${G.city.name}.`;}
+  else{emoji='💀';result='CAPTURADO';sub='Pero ahora conoces sus rutas. La revancha es tuya.';}
+
+  document.getElementById('endEmoji').textContent=emoji;
+  document.getElementById('endResult').textContent=result;
+  document.getElementById('endResult').style.color=G.captures>0||G.escaped?'var(--grn)':'var(--red)';
+  document.getElementById('endSub').textContent=sub;
+  document.getElementById('endScore').textContent=G.pts;
+  // Narrative end text
+  const narEl=document.getElementById('narrativeEnd');
+  if(narEl&&G.narrativeEnd) narEl.innerHTML=G.narrativeEnd.replace(/\n/g,'<br>');
+
+  // Viral card
+  document.getElementById('vcCity').textContent=G.opName.toUpperCase();
+  document.getElementById('vcEp').textContent=`${G.city.name} · ${md.name} · ${mins}:${String(secs).padStart(2,'0')} jugados`;
+  document.getElementById('vcStats').innerHTML=`
+    <div class="vc-stat"><div class="vcs-val" style="color:var(--red)">${G.captures}</div><div class="vcs-lbl">CAPTURAS</div></div>
+    <div class="vc-stat"><div class="vcs-val" style="color:var(--ylw)">${G.pts}</div><div class="vcs-lbl">PUNTOS</div></div>
+    <div class="vc-stat"><div class="vcs-val">${FAKES.length+1}</div><div class="vcs-lbl">JUGADORES</div></div>
+  `;
+
+  // Oracle reveal
+  const orDiv=document.getElementById('orReveal');
+  if(G.oracleMode==='traidor'){
+    orDiv.style.display='block';
+    const bando=Math.random()>.5?'VIGILANTES':'LIBRES';
+    document.getElementById('orName').textContent='Rodrigo era el Oráculo';
+    document.getElementById('orText').textContent=`Jugó en secreto para los ${bando}. Sus 4 intervenciones cambiaron el resultado. Nadie lo sabía hasta ahora.`;
+  } else orDiv.style.display='none';
+
+  // MVP
+  const allPts=[{name:G.name,pts:G.pts},...FAKES].sort((a,b)=>b.pts-a.pts);
+  const mvp=allPts[0];
+  document.getElementById('mvpName').textContent=mvp.name;
+  document.getElementById('mvpWhy').textContent=mvp.name===G.name?`${G.pts} pts — Jugador estrella de la noche`:`${mvp.pts} pts — Dominio total de la partida`;
+
+  // Apodo
+  let ap;
+  if(G.role==='vigilante'){
+    if(G.captures>=3) ap=APODOS.vigilante.highCaptures;
+    else if(G.captures>=1&&elapsed<300) ap=APODOS.vigilante.fast;
+    else if(G.captures===0) ap=APODOS.vigilante.noCapture;
+    else ap=APODOS.vigilante.default;
+  } else if(G.role==='libre'){
+    if(G.escaped&&G.shadowUsed) ap=APODOS.libre.shadow;
+    else if(G.escaped&&G.decoyUsed) ap=APODOS.libre.decoy;
+    else if(G.escaped) ap=APODOS.libre.escaped;
+    else ap=APODOS.libre.captured;
+  } else {
+    ap=G.oracleMode==='traidor'?APODOS.oraculo.traitor:G.oracleMode==='ia'?APODOS.oraculo.ia:APODOS.oraculo.revealed;
+  }
+  document.getElementById('apName').textContent=ap.name;
+  document.getElementById('apReason').textContent=ap.reason;
+
+  // Stats
+  const stat3 = G.role==='oraculo'
+    ? `<div class="sc"><div class="sc-val" style="color:var(--pur)">${G.oracleInterventions}</div><div class="sc-lbl">INTERV.</div></div>`
+    : `<div class="sc"><div class="sc-val" style="color:var(--ylw)">${G.pts}</div><div class="sc-lbl">PUNTOS</div></div>`;
+  document.getElementById('statsGrid').innerHTML=`
+    <div class="sc"><div class="sc-val" style="color:var(--red)">${G.captures}</div><div class="sc-lbl">CAPTURAS</div></div>
+    <div class="sc"><div class="sc-val">${mins}:${String(secs).padStart(2,'0')}</div><div class="sc-lbl">TIEMPO</div></div>
+    ${stat3}
+  `;
+
+  // Key moments
+  const moms=[
+    {t:'02:'+String(Math.floor(Math.random()*59)).padStart(2,'0'),i:'📡',txt:`Primer pulso de radar. <strong>Benjamín</strong> detectado a 180m al norte, por Av. Irarrázaval.`},
+    {t:'07:'+String(Math.floor(Math.random()*59)).padStart(2,'0'),i:'🌑',txt:`<strong>Valentina</strong> activa Modo Sombra. Desaparece del radar por 90 segundos.`},
+    G.captures>0?{t:'12:'+String(Math.floor(Math.random()*59)).padStart(2,'0'),i:'🎯',txt:`<strong>${G.name}</strong> acorrala a un Libre en una esquina. 8 segundos. Captura confirmada.`}:
+    {t:'11:'+String(Math.floor(Math.random()*59)).padStart(2,'0'),i:'🏁',txt:`<strong>Valentina</strong> llega por pasaje a la Zona Segura. +150 pts.`},
+    {t:'15:'+String(Math.floor(Math.random()*59)).padStart(2,'0'),i:'🔀',txt:`EVENTO: Roles Invertidos. El radar muestra información falsa por 60 segundos.`},
+  ].filter(Boolean);
+  document.getElementById('moments').innerHTML=moms.map(m=>`
+    <div class="mom-row">
+      <div class="mr-t">${m.t}</div>
+      <div class="mr-i">${m.i}</div>
+      <div class="mr-txt">${m.txt}</div>
+    </div>`).join('');
+
+  // Narrative ending text
+  const narrativeLines={
+    vigilante_win:`Esa noche, ${G.city.name} quedó bajo control.\nLos Libres siguen ahí fuera. Esperando.`,
+    vigilante_lose:`Los Libres conocían mejor las calles.\n${G.city.name} sigue siendo de todos.`,
+    libre_win:`Esa noche, ${G.city.name} quedó libre.\nPor ahora.`,
+    libre_lose:`Te atraparon. Pero aprendiste las rutas.\nLa revancha es tuya.`,
+    oraculo_traidor:`ARIA observó todo.\nY no reveló nada hasta el final.`,
+    oraculo_default:`El Oráculo habló.\nAlguien ganó por eso. Nadie sabe quién.`,
+  };
+  let narrativeKey='';
+  if(G.role==='vigilante') narrativeKey=G.captures>0?'vigilante_win':'vigilante_lose';
+  else if(G.role==='libre') narrativeKey=G.escaped?'libre_win':'libre_lose';
+  else narrativeKey=G.oracleMode==='traidor'?'oraculo_traidor':'oraculo_default';
+  G.narrativeEnd=narrativeLines[narrativeKey]||'';
+
+  haptic([100,50,100,50,300]);
+
+  // Stop GPS broadcast
+  stopGPSBroadcast();
+  // Stop Firebase listeners
+  if(G.code){
+    fbOff(roomPath('players'));
+    fbOff(roomPath('events'));
+    fbOff(roomPath('zoneLocked'));
+    fbOff(roomPath('dynamicEvent'));
+    fbOff(roomPath('status'));
+  }
+  // Save final result to Firebase
+  if(G.code&&G.playerId){
+    fbUpdate(roomPath('players/'+G.playerId),{
+      pts:G.pts,
+      captures:G.captures,
+      escaped:G.escaped,
+      finalRole:G.role,
+      finished:true,
+    }).catch(()=>{});
+  }
+  // If organizer, mark room as ended
+  if(G.isOrganizer&&G.code){
+    fbUpdate(roomPath(),{status:'ended',endedAt:Date.now()}).catch(()=>{});
+  }
+
+  // Narrative close
+  const narratives={
+    vigilante:{
+      win:[
+        `Esa noche, <em>${G.city.name}</em> quedó bajo control. Por ahora.`,
+        `Los Libres fueron atrapados uno a uno. El orden fue restaurado. <em>Temporalmente.</em>`,
+        `Nadie escapó. Las calles volvieron al silencio. <em>Hasta la próxima noche.</em>`,
+      ],
+      lose:[
+        `Los Libres conocían mejor las calles. <em>${G.city.name}</em> les perteneció esa noche.`,
+        `Se dispersaron por los pasajes. El auto no pudo seguirlos. <em>La ciudad era de ellos.</em>`,
+        `Escaparon todos. Algún lugar de la ciudad los protegió. <em>No los encontraste.</em>`,
+      ]
+    },
+    libre:{
+      win:[
+        `<em>${G.city.name}</em> fue tuya esa noche. Nadie pudo atraparte.`,
+        `Llegaste a la Zona Segura. Cruzaste la ciudad sin que te vieran. <em>Eres libre.</em>`,
+        `Sobreviviste. Las calles te conocen. <em>El orden no pudo contigo.</em>`,
+      ],
+      lose:[
+        `Te atraparon. Pero conoces sus rutas ahora. <em>La revancha es tuya.</em>`,
+        `El radar te encontró. La ciudad no fue suficiente esta vez. <em>Mañana es otra noche.</em>`,
+        `Capturado. Pero los demás escaparon. <em>Tu sacrificio no fue en vano.</em>`,
+      ]
+    },
+    oraculo:{
+      win:[
+        `ARIA observó todo. <em>Y no reveló nada hasta el final.</em>`,
+        `Cuatro intervenciones. Cuatro decisiones. <em>El resultado estaba calculado desde el inicio.</em>`,
+        `El Oráculo eligió bando. <em>Nadie lo supo hasta que fue demasiado tarde.</em>`,
+      ],
+      lose:[
+        `Las intervenciones no fueron suficientes. <em>Incluso ARIA puede fallar.</em>`,
+        `El Oráculo susurró. <em>Pero nadie escuchó a tiempo.</em>`,
+      ]
+    }
+  };
+
+  const role=G.role in narratives?G.role:'libre';
+  const won=(G.role==='vigilante'&&G.captures>0)||(G.role==='libre'&&G.escaped)||(G.role==='oraculo');
+  const pool=narratives[role][won?'win':'lose'];
+  const narText=pool[Math.floor(Math.random()*pool.length)];
+  document.getElementById('ncText').innerHTML=narText;
+  document.getElementById('ncOp').textContent=G.opName+' · '+G.city.name+' · Episodio "'+G.episode+'"';
+
+  // Show opName in viral card
+  document.getElementById('vcEp').textContent='"'+G.episode+'" · '+G.opName+' · '+md.name+' · '+mins+':'+String(secs).padStart(2,'0')+' jugados';
+
+  setTimeout(()=>go('end'),500);
+}
+
+function pauseGame(){
+  clearInterval(timerIv); clearInterval(radarIv);
+  showNotif('⏸️','ylw','PARTIDA PAUSADA por el organizador.');
+  haptic([100,50,100,50,100]);
+  const resumeBtn=document.createElement('button');
+  resumeBtn.textContent='▶️ REANUDAR';
+  resumeBtn.style.cssText='position:fixed;bottom:120px;left:50%;transform:translateX(-50%);padding:14px 28px;background:var(--grn);border:none;color:#000;font-family:var(--disp);font-size:20px;font-weight:800;letter-spacing:2px;border-radius:4px;cursor:pointer;z-index:700';
+  resumeBtn.onclick=()=>{ resumeBtn.remove(); startTimers(MODES.find(m=>m.id===G.mode)||MODES[0]); showNotif('▶️','grn','Partida reanudada.'); };
+  document.getElementById('game').appendChild(resumeBtn);
+}
+function addTime(secs){
+  G.gameTimer+=secs;
+  G.gameDuration+=secs;
+  showNotif('⏱️','grn',`+${secs/60} minutos añadidos al tiempo.`);
+}
+function shareCard(){
+  showNotif('📤','blu','Tarjeta compartible — disponible con Firebase conectado para incluir el mapa real de la partida.');
+}
+
+/* ════════ BOOT ════════ */
+// Detect file:// protocol and show server hint
+if(window.location.protocol === 'file:'){
+  setTimeout(()=>{
+    const hint = document.getElementById('serverHint');
+    if(hint) hint.innerHTML = '⚠️ Abriendo desde archivo local — Firebase y mapa requieren servidor<br>Ejecuta: <strong style="color:var(--ylw)">python3 -m http.server 8080</strong>';
+    showFbStatus('⚠️ Modo local: Firebase limitado. Usa python3 -m http.server 8080');
+  }, 2000);
+}
+initLore();
+</script>
+</body>
+</html>
